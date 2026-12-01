@@ -16,7 +16,7 @@ export interface VenueInView {
   lng: number;
 }
 
-export type IndoorKind = "unit" | "opening" | "amenity";
+export type IndoorKind = "unit" | "opening" | "amenity" | "fixture";
 
 export interface IndoorLevel {
   id: string;
@@ -53,6 +53,14 @@ export interface IndoorFeatureProps {
   anchor?: boolean;
   /** A point's angle (an escalator's way up), degrees clockwise. */
   rotate?: number;
+  /** A space's floor and walls (keys of IndoorVenue.finishes). */
+  finish?: { floor?: string; wall?: string };
+  /** A component (fixture): its look, height and height above the floor in metres, whether people walk around it. */
+  variant?: string;
+  height?: number;
+  elevation?: number;
+  blocks?: boolean;
+  params?: { count?: number; text?: string };
 }
 
 /** Who drew the map the venue was traced from: shown with it. */
@@ -109,6 +117,10 @@ export interface IndoorVenue {
   occupants: IndoorOccupant[];
   /** Floor connectors (older snapshots have none: the router then stays on one floor). */
   connectors?: IndoorConnector[];
+  /** The components used in this venue: what each is called and its colour. */
+  fixtures?: Record<string, { label: string; family: string; color: string; icon: string }>;
+  /** Finish colours: floor and wall. */
+  finishes?: { floor: Record<string, { label: string; color: string }>; wall: Record<string, { label: string; color: string }> };
   /** Fill colour per space category used in this venue. */
   colors: Record<string, string>;
   labels: {

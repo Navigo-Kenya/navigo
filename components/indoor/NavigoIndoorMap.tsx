@@ -172,6 +172,22 @@ export const NavigoIndoorMap = memo(function NavigoIndoorMap({
             fillExtrusionEmissiveStrength: dark ? 0.6 : 0.2,
           }}
         />
+        {/* Components: kiosks, benches, planters, signs, at their own height (a hanging sign floats). */}
+        <NativeExtrusion
+          id="navigo-indoor-fixtures"
+          minZoomLevel={17}
+          filter={["all", onLevel, isKind("fixture")]}
+          style={{
+            fillExtrusionColor: ["get", "color"],
+            fillExtrusionBase: ["interpolate", ["linear"], ["zoom"], 17, 0, 18.2, ["get", "base"]],
+            fillExtrusionHeight: ["interpolate", ["linear"], ["zoom"], 17, 0, 18.2, ["get", "top"]],
+            fillExtrusionOpacity: 0.95,
+            fillExtrusionEdgeRadius: 0.2,
+            fillExtrusionVerticalScale: rise,
+            fillExtrusionVerticalScaleTransition: { duration: rise < 1 ? 0 : 420, delay: 0 },
+            fillExtrusionEmissiveStrength: dark ? 0.6 : 0.2,
+          }}
+        />
         <NativeLineLayer
           id="navigo-indoor-room-edge"
           minZoomLevel={INDOOR_KEEP_ZOOM}

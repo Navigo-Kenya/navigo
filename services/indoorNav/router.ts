@@ -242,6 +242,10 @@ export class IndoorRouter {
       outline: ringsOf(this.frame, level?.outline ?? this.venue.venue.outline),
       units: fl.units.map((u) => ({ rings: ringsOf(this.frame, u.geometry), walkable: WALKABLE_UNITS.has(u.properties.category) })),
       doors,
+      // Components people walk around (published with blocks set; a hanging sign or a bay marker doesn't).
+      obstacles: this.venue.features.features
+        .filter((f) => f.properties.level === fl.id && f.properties.kind === "fixture" && f.properties.blocks !== false)
+        .map((f) => ringsOf(this.frame, f.geometry)),
     });
     fl.grid = grid;
     // Snap this floor's connector stops (a lift drawn inside its shaft, stairs inside a staff room).

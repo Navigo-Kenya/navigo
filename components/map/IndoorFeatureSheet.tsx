@@ -15,7 +15,7 @@ import { Dimensions, Linking, Pressable, StyleSheet, Text, View, useColorScheme 
 
 const { height: SH } = Dimensions.get("window");
 const ORANGE = "#FF6F00";
-const KIND = { unit: "Space", opening: "Door", amenity: "Point" } as const;
+const KIND = { unit: "Space", opening: "Door", amenity: "Point", fixture: "Component" } as const;
 
 function OccupantRow({ o, venue, C }: { o: IndoorOccupant; venue: IndoorVenue; C: Record<string, string> }) {
   const site = o.website ? o.website.replace(/^https?:\/\//, "").replace(/\/$/, "") : null;
