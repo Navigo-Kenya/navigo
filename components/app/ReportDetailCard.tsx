@@ -17,7 +17,6 @@ import {
   Dimensions,
   Modal,
   Pressable,
-  Share,
   StyleSheet,
   Text,
   View,
@@ -26,6 +25,7 @@ import {
 import { MapSheet, type MapSheetHandle } from "./MapSheet";
 import { Icon } from "@/components/icons/Icon";
 import { INCIDENT_TITLE, incidentWhere } from "@/utils/incidents";
+import { placeLink, shareLink } from "@/utils/shareLinks";
 
 const { height: SH } = Dimensions.get("window");
 
@@ -161,12 +161,10 @@ export default function ReportDetailCard({ report, clusterCount = 1, onClose, on
     }
   };
 
-  const share = () => {
-    Share.share({
-      message:
-        `${meta.label} reported on Navigo ${timeAgo(report.created_at).toLowerCase()}.\n` +
-        `https://www.google.com/maps/search/?api=1&query=${report.lat},${report.lng}`,
-    }).catch(() => {});
+  // The spot, as a Navigo link (a short link to a place), not a Google Maps one.
+  const share = async () => {
+    const url = await placeLink({ name: meta.label, lat: report.lat, lng: report.lng, category: "Road report" });
+    await shareLink(`${meta.label} reported on Navigo ${timeAgo(report.created_at).toLowerCase()}`, url);
   };
 
   // ── Palette ───────────────────────────────────────────────────────────────────

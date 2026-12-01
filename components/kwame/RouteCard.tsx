@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, Platform, Share, Dimensions } from 'react-native';
+import { View, Text, Image, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, Platform, Dimensions } from 'react-native';
 
 const CARD_WIDTH = Dimensions.get('window').width - 28; // matches scrollContent paddingHorizontal: 14
 import { useRouter } from 'expo-router';
@@ -12,6 +12,7 @@ import { useJourneyStore } from '../../store/journeyStore';
 import { renderMarkdownText } from '../../utils/markdown';
 import { sToMin } from '../../utils/mapHelpers';
 import { Icon } from "@/components/icons/Icon";
+import { journeyLink, shareLink } from '@/utils/shareLinks';
 
 interface Props {
   route: any;
@@ -74,20 +75,12 @@ const RouteActions = ({ route, C, startLeg, endLeg }: { route: any; C: any; star
     const fLng = startLeg.from.lng;
     const tLat = endLeg.to.lat;
     const tLng = endLeg.to.lng;
-    const fName = encodeURIComponent(startLeg.from?.name || 'Origin');
-    const tName = encodeURIComponent(endLeg.to?.name || 'Destination');
-
-    // WhatsApp will recognize this as a clickable link
-    const url = `https://navigo.co.ke/route?fLat=${fLat}&fLng=${fLng}&tLat=${tLat}&tLng=${tLng}&fName=${fName}&tName=${tName}`;
-
-    try {
-      await Share.share({
-        message: `Check out this Matatu route to ${endLeg.to?.name || 'your destination'} on Navigo: \n\n${url}`,
-        title: 'Shared Route', // Title is primarily used by iOS
-      });
-    } catch (error) {
-      console.error('Share failed', error);
-    }
+    // A short link (navigo.co.ke/l/<code>): opens the planner with both ends filled in.
+    const url = await journeyLink(
+      { name: startLeg.from?.name || 'Origin', lat: fLat, lng: fLng },
+      { name: endLeg.to?.name || 'Destination', lat: tLat, lng: tLng },
+    );
+    await shareLink(`From ${startLeg.from?.name || 'here'} to ${endLeg.to?.name || 'your destination'} on Navigo`, url);
   };
 
   const executeSave = async (customLabel?: string) => {

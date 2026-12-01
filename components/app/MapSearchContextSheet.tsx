@@ -12,7 +12,6 @@ import {
   Dimensions,
   Linking,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   View,
@@ -38,6 +37,13 @@ import { resolveStopCategory } from "./StopsLayer";
 import { MapSheet, type MapSheetHandle } from "./MapSheet";
 import { Icon } from "@/components/icons/Icon";
 import { ViewInsideButton } from "@/components/map/ViewInsideButton";
+import { placeLink, shareLink } from "@/utils/shareLinks";
+
+/** A place's link opens it in Navigo: ours by id (/p/<id>), any other by a short link. */
+async function sharePlace(p: { id?: string; name: string; lat: number; lng: number; address?: string; category?: string }) {
+  const url = await placeLink({ id: p.id, name: p.name, lat: p.lat, lng: p.lng, address: p.address, category: p.category });
+  await shareLink(p.address ? `${p.name}, ${p.address}` : p.name, url);
+}
 
 const ORANGE = "#FF6F00";
 const BLUE = "#2563EB";
@@ -264,8 +270,7 @@ function ResultsSheet({
                         });
                       }}
                     />
-                    <RoundAction icon="share-outline" label="Share" bg={C.chip} onPress={() =>
-                      Share.share({ message: `${pl.name} · ${pl.address}` }).catch(() => {})} />
+                    <RoundAction icon="share-outline" label="Share" bg={C.chip} onPress={() => sharePlace(pl)} />
                     <RoundAction icon="navigate" label="Directions" bg={BLUE} fg="#FFFFFF"
                       onPress={() => goToRoute("to", pl)} />
                   </View>
@@ -475,11 +480,7 @@ function PlaceSheet({ place: base, onFocusCoords, onGoInside, userLat, userLng }
           bg={C.chip}
           fg={C.text}
           withLabel
-          onPress={() =>
-            Share.share({
-              message: `${place.name} (${place.address})\nhttps://navigo.co.ke/route?tLat=${place.lat}&tLng=${place.lng}&tName=${encodeURIComponent(place.name)}`,
-            }).catch(() => {})
-          }
+          onPress={() => sharePlace(place)}
         />
         <ViewInsideButton lat={place.lat} lng={place.lng} name={place.name} chip={C.chip} text={C.text} sub={C.text} size={44}
           onGoInside={(lat, lng) => { (onGoInside ?? onFocusCoords)(lat, lng); sheet.current?.snapTo(0); }} />
