@@ -172,7 +172,7 @@ export default function PlaceAndTransitSearchScreen() {
     Keyboard.dismiss();
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     startSearch({ query: q, activeTab: "all" });
-    router.replace("/(tabs)/map" as any);
+    router.dismissTo("/(tabs)/map" as any);
     runExploreSearch(q, near).catch(() => useExploreSearchStore.getState().setLoading(false));
   };
 
@@ -195,7 +195,7 @@ export default function PlaceAndTransitSearchScreen() {
       photos: p.photos,
     };
     startSearch({ query: p.name, activeTab: "place", places: [place], selectedPlace: place });
-    router.replace("/(tabs)/map" as any);
+    router.dismissTo("/(tabs)/map" as any);
   };
 
   const handleSelectPrediction = async (pred: PlacePrediction) => {
@@ -231,12 +231,12 @@ export default function PlaceAndTransitSearchScreen() {
         direction_label: l.direction_label, mode_badge: l.mode_badge, badge_color: l.badge_color,
       } as any],
     });
-    router.replace("/(tabs)/map" as any);
+    router.dismissTo("/(tabs)/map" as any);
   };
 
   const handleSelectRoute = (rt: MobilitySearchRouteItem) => {
     startSearch({ query: `Line ${rt.route_short_name}`, activeTab: "bus", routes: [rt] });
-    router.replace("/(tabs)/map" as any);
+    router.dismissTo("/(tabs)/map" as any);
   };
 
   const q = query.trim();
@@ -446,7 +446,7 @@ export default function PlaceAndTransitSearchScreen() {
               onPress={() => {
                 Keyboard.dismiss();
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                router.replace("/(tabs)/map" as any);
+                router.dismissTo("/(tabs)/map" as any);
                 runCategorySearch(cat.poi, cat.label, near).catch(() =>
                   useExploreSearchStore.getState().setLoading(false)
                 );

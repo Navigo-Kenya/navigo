@@ -94,7 +94,7 @@ function segIdxOf(id: string): number {
   return Number.isNaN(n) ? -1 : n;
 }
 
-function _RouteOverlay({
+function RouteOverlayView({
   walkLegs, transitLegs, nodeMarkers, locMarkers, intermediateStops, onIntermStopPress,
   boardingNodeId, activeSegIdx = -1, userLat, userLng, immersive = false,
 }: RouteOverlayProps) {
@@ -161,6 +161,9 @@ function _RouteOverlay({
         const traveled = activeSegIdx >= 0 && segIdx < activeSegIdx;
         const isActive = activeSegIdx >= 0 && segIdx === activeSegIdx;
 
+        // A line needs two points: fewer is invalid GeoJSON for the native map.
+        if (leg.coords.length < 2) return null;
+
         const geojson: GeoJSON.Feature<GeoJSON.LineString> = {
           type: "Feature",
           geometry: {
@@ -195,7 +198,10 @@ function _RouteOverlay({
             : leg.color;
 
         return (
-          <React.Fragment key={`${leg.id}-${leg.color}`}>
+          // Keyed by the leg alone: a new colour updates the source in place. Keyed by colour
+          // too, React mounted a second source with the same id before removing the first,
+          // which the native map refuses ("source already exists").
+          <React.Fragment key={leg.id}>
             <NativeShapeSource id={`transit-src-${leg.id}`} shape={geojson}>
               {immersive && !traveled && !(isActive && aheadGeojson) && (
                 <NativeLineLayer
@@ -269,7 +275,7 @@ function _RouteOverlay({
   );
 }
 
-export const RouteOverlay = React.memo(_RouteOverlay, (prev, next) =>
+export const RouteOverlay = React.memo(RouteOverlayView, (prev, next) =>
   prev.walkLegs          === next.walkLegs          &&
   prev.transitLegs       === next.transitLegs       &&
   prev.nodeMarkers       === next.nodeMarkers       &&

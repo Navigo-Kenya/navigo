@@ -31,6 +31,17 @@ interface RouteOverlayResult {
   routeLoading:      boolean;
 }
 
+/**
+ * A point Mapbox can draw: finite, on the globe, and not the 0,0 a missing
+ * value turns into. Anything else reaching a line, a marker or the camera can
+ * throw natively (iOS raises on an invalid coordinate).
+ */
+function okPoint(lat: unknown, lng: unknown): boolean {
+  return typeof lat === "number" && typeof lng === "number" &&
+    Number.isFinite(lat) && Number.isFinite(lng) &&
+    Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
+}
+
 // ── Reducer ───────────────────────────────────────────────────────────────────
 
 type RouteState = RouteOverlayResult;
@@ -98,11 +109,11 @@ export function useRouteOverlay(
         const newLocMarkers: LocMarker[]         = [];
         const newIntermStops: IntermediateStop[] = [];
 
-        if (fromLoc._type !== "stop" && fromLoc.id !== "current_location") {
+        if (fromLoc._type !== "stop" && fromLoc.id !== "current_location" && okPoint(fromLoc.lat, fromLoc.lng)) {
           newLocMarkers.push({ id: "loc-from", coord: { latitude: fromLoc.lat, longitude: fromLoc.lng }, name: fromLoc.name, isStart: true });
         }
         const isWalkOnly = !segments.some((seg: any) => seg.mode !== "WALK");
-        if ((toLoc._type !== "stop" || isWalkOnly) && toLoc.id !== "current_location") {
+        if ((toLoc._type !== "stop" || isWalkOnly) && toLoc.id !== "current_location" && okPoint(toLoc.lat, toLoc.lng)) {
           newLocMarkers.push({ id: "loc-to", coord: { latitude: toLoc.lat, longitude: toLoc.lng }, name: toLoc.name, isStart: false });
         }
 
@@ -111,9 +122,10 @@ export function useRouteOverlay(
         for (let i = 0; i < segments.length; i++) {
           const seg = segments[i];
 
-          const coords: LatLng[] = seg.coordinates.map(([lat, lng]) => ({
-            latitude: lat, longitude: lng,
-          }));
+          // A leg can come without a shape (an AI-derived route) or with bad points: keep the good ones.
+          const coords: LatLng[] = (seg.coordinates ?? [])
+            .filter((c) => Array.isArray(c) && okPoint(c[0], c[1]))
+            .map(([lat, lng]) => ({ latitude: lat, longitude: lng }));
 
           allCoords = allCoords.concat(coords);
 
@@ -158,13 +170,15 @@ export function useRouteOverlay(
             }
 
             newTransitLegs.push({ id: `transit-${i}`, coords, color, mode: seg.mode, routeId: seg.route_id ?? null, routeName: seg.route_name ?? null });
-            newNodeMarkers.push(
-              { id: `node-from-${i}`, coord: { latitude: seg.from.lat, longitude: seg.from.lng }, name: fromName, color },
-              { id: `node-to-${i}`,   coord: { latitude: seg.to.lat,   longitude: seg.to.lng   }, name: toName,   color },
-            );
+            if (okPoint(seg.from?.lat, seg.from?.lng)) {
+              newNodeMarkers.push({ id: `node-from-${i}`, coord: { latitude: seg.from.lat, longitude: seg.from.lng }, name: fromName, color });
+            }
+            if (okPoint(seg.to?.lat, seg.to?.lng)) {
+              newNodeMarkers.push({ id: `node-to-${i}`, coord: { latitude: seg.to.lat, longitude: seg.to.lng }, name: toName, color });
+            }
 
 (seg.stops ?? []).slice(1, -1).forEach((stop: any, j: number) => {
-              if (stop.lat && stop.lng) {
+              if (okPoint(stop.lat, stop.lng) && coords.length >= 2) {
                 const projected = projectOntoPolyline(
                   { latitude: stop.lat, longitude: stop.lng },
                   coords
@@ -232,12 +246,9 @@ export function useRouteOverlay(
           },
         });
 
-        const validCoords = allCoords.filter(
-          ({ latitude, longitude }) => latitude !== 0 && longitude !== 0 && !isNaN(latitude)
-        );
-
-        if (validCoords.length > 1) {
-          cameraRef.current.fitCoordinates(validCoords, { top: 140, right: 40, bottom: 320, left: 40 });
+        // allCoords holds only good points now (filtered per leg).
+        if (allCoords.length > 1) {
+          cameraRef.current.fitCoordinates(allCoords, { top: 140, right: 40, bottom: 320, left: 40 });
         }
       } catch (err) {
         console.warn("Failed to build journey overlays", err);

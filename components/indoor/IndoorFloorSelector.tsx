@@ -107,3 +107,46 @@ const s = StyleSheet.create({
   levelTxt: { fontSize: 15, fontWeight: "800", letterSpacing: -0.2 },
   dot: { position: "absolute", bottom: 7, width: 5, height: 5, borderRadius: 3 },
 });
+
+/**
+ * "Go inside", offered on the street map once the place selected is a venue
+ * we have plans for (and only then: zooming near one doesn't offer it). A tap
+ * enters the building; the floor selector takes over from there.
+ */
+export function IndoorGoInside({ venue, dark, top, onEnter }: { venue: IndoorVenue; dark: boolean; top: number; onEnter: () => void }) {
+  const bg = dark ? "rgba(24,24,27,0.96)" : "rgba(255,255,255,0.97)";
+  const text = dark ? "#F4F4F5" : "#111827";
+  const line = dark ? "#3F3F46" : "#E5E7EB";
+  return (
+    <Animated.View entering={FadeInLeft.duration(220)} pointerEvents="box-none" style={[s.wrap, { top }]}>
+      <Pressable
+        onPress={() => { Haptics.selectionAsync().catch(() => {}); onEnter(); }}
+        style={({ pressed }) => [g.pill, { backgroundColor: bg, borderColor: line, opacity: pressed ? 0.85 : 1 }]}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel={`Go inside ${venue.venue.name}`}
+      >
+        <NavigoIcon name="entrance" size={18} color={ORANGE} />
+        <Text style={[g.label, { color: text }]} numberOfLines={1}>Go inside</Text>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+const g = StyleSheet.create({
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    height: 42,
+    paddingHorizontal: 14,
+    borderRadius: 21,
+    borderWidth: StyleSheet.hairlineWidth,
+    shadowColor: "#000",
+    shadowOpacity: 0.14,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
+  label: { fontSize: 14, fontWeight: "700", letterSpacing: -0.1 },
+});

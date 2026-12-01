@@ -31,10 +31,12 @@ const HANDOFF_MS = 280;
 export type SheetTopNode = Animated.Value | Animated.AnimatedAddition<number>;
 
 /**
- * Used when no sheet is open. Just below the screen: every control's
- * interpolation is clamped there, so they sit at rest.
+ * Used when no sheet is open. Below the screen: every control's interpolation
+ * is clamped there, so they sit at rest. The screen's height, not the
+ * window's: drawn edge to edge (Android), the map's own box can be taller than
+ * the window, and a window-high "rest" left the controls slightly lifted.
  */
-const OFFSCREEN = new Animated.Value(WINDOW_H);
+const OFFSCREEN = new Animated.Value(Math.max(WINDOW_H, Dimensions.get("screen").height) + 1);
 
 type Entry = { top: Animated.Value; gen: number; hidesTabBar: boolean };
 
@@ -68,6 +70,7 @@ export function useTabBarHidden(): boolean {
   );
 }
 let genCounter = 0;
+let settleTimer: ReturnType<typeof setTimeout> | null = null;
 /** The sheet controls are heading towards. */
 let target: Animated.Value = OFFSCREEN;
 /** What controls read: `target`, or a blend while handing over to it. */
@@ -95,19 +98,30 @@ function publish() {
   );
   notify();
 
+  // At t = 1 the blend equals `next` exactly: swapping in the plain value is
+  // invisible and keeps the node graph from growing.
+  const settle = () => {
+    if (target === next && current !== next) {
+      current = next;
+      notify();
+    }
+  };
   Animated.timing(t, {
     toValue: 1,
     duration: HANDOFF_MS,
     easing: Easing.out(Easing.cubic),
     useNativeDriver: true,
   }).start(({ finished }) => {
-    // At t = 1 the blend equals `next` exactly: swapping in the plain value
-    // is invisible and keeps the node graph from growing.
-    if (finished && target === next) {
-      current = next;
-      notify();
-    }
+    if (finished) settle();
   });
+  // ...but don't wait on the animation to say so. Native animations stop
+  // part-way when nothing is drawing from them at that moment (the controls
+  // hidden, the map covered by another screen) and then never report
+  // finished: the controls were left on a half-done blend, stuck high, until
+  // some other sheet happened to open or close. Settle on the sheet a beat
+  // after the handoff should have ended, whatever the animation did.
+  if (settleTimer) clearTimeout(settleTimer);
+  settleTimer = setTimeout(settle, HANDOFF_MS + 60);
 }
 
 function subscribe(l: () => void) {

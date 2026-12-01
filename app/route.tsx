@@ -760,7 +760,7 @@ export default function MultiModalRoutePlannerScreen() {
     if (!fromLoc || !toLoc) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setJourney(fromLoc, toLoc, route);
-    router.replace("/(tabs)/map" as any);
+    router.dismissTo("/(tabs)/map" as any);
   };
 
   const showAutocompleteList = focusedField !== null || !fromLoc || !toLoc;
@@ -1582,7 +1582,8 @@ export default function MultiModalRoutePlannerScreen() {
               const trafficFeatures: GeoJSON.Feature<GeoJSON.LineString>[] =
                 (topMode === "car" || topMode === "motorbike") && trafficSegs.length > 0
                   ? trafficSegs
-                      .filter((ts) => ts.coordinates.length >= 2)
+                      // A traffic piece can come without a shape: skip it rather than throw.
+                      .filter((ts) => (ts.coordinates?.length ?? 0) >= 2)
                       .map((ts) => ({
                         type: "Feature" as const,
                         geometry: {
