@@ -56,9 +56,11 @@ interface Props {
   venue: IndoorVenue;
   featureId: string;
   onClose: () => void;
+  /** The way here, through the venue (shown for spaces and points). */
+  onDirections?: () => void;
 }
 
-export function IndoorFeatureSheet({ venue, featureId, onClose }: Props) {
+export function IndoorFeatureSheet({ venue, featureId, onClose, onDirections }: Props) {
   const dark = useColorScheme() === "dark";
   const sheet = useRef<MapSheetHandle>(null);
   const feature = venue.features.features.find((f) => f.properties.id === featureId);
@@ -106,8 +108,14 @@ export function IndoorFeatureSheet({ venue, featureId, onClose }: Props) {
   );
 
   return (
-    <MapSheet ref={sheet} snapPoints={occupants.length ? [300, SH * 0.6] : [210]} onClose={onClose} header={header}>
+    <MapSheet ref={sheet} snapPoints={occupants.length ? [356, SH * 0.6] : onDirections ? [268] : [210]} onClose={onClose} header={header}>
       <View style={s.body}>
+        {onDirections && p.kind !== "opening" ? (
+          <PressableScale onPress={onDirections} style={s.directions} accessibilityRole="button" accessibilityLabel={`Directions to ${title}`}>
+            <NavigoIcon name="walk" size={18} color="#FFFFFF" />
+            <Text style={s.directionsTxt}>Directions</Text>
+          </PressableScale>
+        ) : null}
         {p.accessible ? (
           <View style={[s.badge, { backgroundColor: dark ? "rgba(22,163,74,0.18)" : "#DCFCE7" }]}>
             <NavigoIcon name="accessible" size={15} color="#16A34A" accessibilityLabel="Step-free" />
@@ -136,6 +144,8 @@ const s = StyleSheet.create({
   sub: { fontSize: 13, fontWeight: "500" },
   roundBtn: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
   body: { paddingHorizontal: 20, paddingBottom: 28, gap: 10 },
+  directions: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: ORANGE, borderRadius: 14, paddingVertical: 12 },
+  directionsTxt: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
   badge: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
   badgeTxt: { fontSize: 13, fontWeight: "700" },
   occ: { borderRadius: 16, padding: 14, gap: 4 },

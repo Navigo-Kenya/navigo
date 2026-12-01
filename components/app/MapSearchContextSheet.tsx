@@ -48,6 +48,8 @@ const { height: SH } = Dimensions.get("window");
 type Props = {
   onSelectStopOnMap: (stop: Stop) => void;
   onFocusCoords: (lat: number, lng: number) => void;
+  /** "Inside": enter the venue at this place (the Navigo indoor map); else the map just goes there. */
+  onGoInside?: (lat: number, lng: number) => void;
   onSelectCorridorRoute?: (routeId: string) => void;
   userLat?: number | null;
   userLng?: number | null;
@@ -348,7 +350,7 @@ function ResultsSheet({
 
 // ─── Selected place ──────────────────────────────────────────────────────────
 
-function PlaceSheet({ place: base, onFocusCoords, userLat, userLng }: Props & { place: ExplorePlaceItem }) {
+function PlaceSheet({ place: base, onFocusCoords, onGoInside, userLat, userLng }: Props & { place: ExplorePlaceItem }) {
   const dark = useColorScheme() === "dark";
   const C = palette(dark);
   const router = useRouter();
@@ -480,7 +482,7 @@ function PlaceSheet({ place: base, onFocusCoords, userLat, userLng }: Props & { 
           }
         />
         <ViewInsideButton lat={place.lat} lng={place.lng} name={place.name} chip={C.chip} text={C.text} sub={C.text} size={44}
-          onGoInside={(lat, lng) => { onFocusCoords(lat, lng); sheet.current?.snapTo(0); }} />
+          onGoInside={(lat, lng) => { (onGoInside ?? onFocusCoords)(lat, lng); sheet.current?.snapTo(0); }} />
         <RoundAction
           icon="locate-outline"
           label="Show on map"

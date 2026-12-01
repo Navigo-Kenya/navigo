@@ -36,12 +36,16 @@ import BusDetailsSheet           from "@/components/app/BusDetailsSheet";
 import RouteStepsList            from "@/components/app/RouteStepsList";
 import StopDetailsSheet          from "@/components/app/StopDetailsSheet";
 import StopsLayer                from "@/components/app/StopsLayer";
-import { IndoorLayer }           from "@/components/map/IndoorLayer";
-import { IndoorLevelPicker }     from "@/components/map/IndoorLevelPicker";
+import { NavigoIndoorMap }       from "@/components/indoor/NavigoIndoorMap";
+import { IndoorFloorSelector }   from "@/components/indoor/IndoorFloorSelector";
+import { IndoorHeader, INDOOR_HEADER_H } from "@/components/indoor/IndoorHeader";
+import { IndoorDirectionsSheet } from "@/components/indoor/IndoorDirectionsSheet";
 import { IndoorFeatureSheet }    from "@/components/map/IndoorFeatureSheet";
 import { IndoorSearchSheet }     from "@/components/map/IndoorSearchSheet";
 import { middleOf, type IndoorHit } from "@/utils/indoor";
-import { useIndoorVenue }        from "@/hooks/useIndoorVenue";
+import { useNavigoIndoor }       from "@/hooks/useNavigoIndoor";
+import type { IndoorStep }       from "@/services/indoorNav/steps";
+import { computeFit }            from "@/utils/cameraFit";
 import ARWalkView                from "@/components/ar/ARWalkView";
 
 import { useNavigation }       from "@/hooks/useNavigation";
@@ -383,7 +387,10 @@ export default function MapScreen() {
 
   // Indoor maps: the venue on screen once zoomed in (a station's platforms,
   // halls and doors), its floor picker, and the space tapped.
-  const indoor = useIndoorVenue(viewCenter, viewZoom, !isNavigationMode);
+  // The Navigo indoor map: peeking at a venue as you zoom in, or inside it
+  // (its own map: the street quieted, the plans at their own bearing), with
+  // its floors, the space tapped, and the way through it.
+  const indoor = useNavigoIndoor(viewCenter, viewZoom, !isNavigationMode, me ? { lat: me.latitude, lng: me.longitude } : null);
   const [indoorFeatureId, setIndoorFeatureId] = useState<string | null>(null);
   const [indoorSearchOpen, setIndoorSearchOpen] = useState(false);
   const setIndoorLevel = indoor.setLevelId;
@@ -391,6 +398,68 @@ export default function MapScreen() {
     setIndoorFeatureId(null);
     setIndoorLevel(levelId);
   }, [setIndoorLevel]);
+  const openIndoorSearch = useCallback(() => { setIndoorFeatureId(null); setIndoorSearchOpen(true); }, []);
+
+  const indoorVenue = indoor.venue;
+  const indoorBearing = indoorVenue?.venue.view_bearing ?? 0;
+  /** The camera onto part of the venue: tilted, turned to the plans' bearing, clear of the sheet. */
+  const indoorFrame = useCallback((coords: number[][], bottom: number, duration: number, minZoom = 17.4) => {
+    const { width, height } = Dimensions.get("window");
+    const fit = computeFit(coords.map(([lng, lat]) => ({ latitude: lat, longitude: lng })), { top: 150, right: 50, bottom, left: 80 }, width, height);
+    if (!fit) return;
+    setFollowMe(false);
+    camera.animateTo({
+      center: { longitude: fit.center[0], latitude: fit.center[1] },
+      zoom: Math.min(20, Math.max(minZoom, fit.zoom + 0.3)),
+      heading: indoorBearing,
+      pitch: 46,
+      padding: fit.padding,
+      duration,
+      mode: "flyTo",
+    });
+  }, [camera, indoorBearing]);
+
+  // Going in: the camera turns to the building at the plans' own bearing, tilted so rooms read as rooms.
+  const enteredUuid = indoor.inside ? indoorVenue?.venue.uuid ?? null : null;
+  const wasInside = useRef(false);
+  useEffect(() => {
+    if (enteredUuid && indoorVenue) {
+      wasInside.current = true;
+      const outline = indoorVenue.venue.outline;
+      const ring = outline?.type === "Polygon" ? outline.coordinates[0] : outline?.type === "MultiPolygon" ? outline.coordinates[0][0] : null;
+      const pt = indoorVenue.venue.display_point?.coordinates;
+      indoorFrame(ring ?? (pt ? [pt] : []), 120, 1100);
+    } else if (!enteredUuid && wasInside.current) {
+      // Coming out: flat and north up again, at street level.
+      wasInside.current = false;
+      camera.animateTo({ heading: 0, pitch: 0, zoom: 16, duration: 700, mode: "easeTo" });
+    }
+    // Only on going in or out: once inside, the camera is the rider's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enteredUuid]);
+
+  // A new route: its first floor, framed from the start to where it leaves that floor.
+  const indoorRoute = indoor.route;
+  useEffect(() => {
+    if (!indoorRoute) return;
+    setIndoorLevel(indoorRoute.from.levelId);
+    setIndoorFeatureId(null);
+    const first = indoorRoute.legs[0];
+    indoorFrame(first && first.coords.length ? first.coords : [indoorRoute.from.at], 300, 800);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [indoorRoute]);
+
+  /** A step tapped: its floor and its place. A floor change goes to where it takes you. */
+  const focusIndoorStep = useCallback((step: IndoorStep) => {
+    const levelId = step.toLevelId ?? step.levelId;
+    setIndoorLevel(levelId);
+    const leg = indoorRoute?.legs.find((l) => l.levelId === levelId);
+    if (step.toLevelId && leg && leg.coords.length > 1) indoorFrame(leg.coords, 300, 650);
+    else indoorFrame([step.toAt ?? step.at], 300, 650, 19);
+  }, [setIndoorLevel, indoorRoute, indoorFrame]);
+
+  /** "Inside" on a sheet: into the venue there, or just there when nothing is mapped. */
+  const goInsideRef = useRef<(lat: number, lng: number) => void>(() => {});
 
   // ── NATIVE FOLLOW (#18) ──
   // Puck + camera follow run on the native/UI thread: the engine feeds 1 Hz
@@ -807,6 +876,12 @@ export default function MapScreen() {
       mode: "easeTo",
     });
   }, [viewZoom, camera]);
+
+  goInsideRef.current = (lat: number, lng: number) => {
+    indoor.enterAt(lat, lng)
+      .then((v) => { if (!v) glideToPlace(lat, lng); })
+      .catch(() => glideToPlace(lat, lng));
+  };
 
   const handlePoiPress = useCallback((poi: TappedPoi) => {
     glideToPlace(poi.lat, poi.lng);
@@ -1645,12 +1720,15 @@ export default function MapScreen() {
             )}
 
             {/* The inside of the venue on screen, under everything else we draw. */}
-            <IndoorLayer
+            <NavigoIndoorMap
               venue={indoor.venue}
               levelId={indoor.levelId}
+              inside={indoor.inside}
               selectedId={indoorFeatureId}
+              route={indoor.route}
               dark={mapIsDark}
-              onPress={setIndoorFeatureId}
+              onPressFeature={setIndoorFeatureId}
+              onPressLevel={pickIndoorLevel}
             />
 
             {/* Our POIs (Overture + console), below routes, stops and reports. */}
@@ -1661,6 +1739,7 @@ export default function MapScreen() {
               excludeIds={isNavigationMode || activeJourney ? journeyPoiIds : resultPoiIds}
               standardStyle={standardStyle}
               lightPreset={lightPreset}
+              hide3d={indoor.inside}
               dark={dark}
               onPress={handlePoiPress}
             />
@@ -1801,14 +1880,28 @@ export default function MapScreen() {
         )
       )}
 
-      {indoor.venue && !isNavigationMode && (
-        <IndoorLevelPicker
-          key={indoor.venue.venue.uuid}
+      {indoor.venue && !isNavigationMode && indoor.inside && (
+        <IndoorHeader
           venue={indoor.venue}
           levelId={indoor.levelId}
           dark={dark}
+          top={topUiBottom + 10}
+          onSearch={openIndoorSearch}
+          onExit={indoor.exit}
+        />
+      )}
+      {indoor.venue && !isNavigationMode && (
+        <IndoorFloorSelector
+          key={indoor.venue.venue.uuid}
+          venue={indoor.venue}
+          levelId={indoor.levelId}
+          inside={indoor.inside}
+          routeLevels={indoor.route?.levels ?? []}
+          dark={dark}
+          top={topUiBottom + 12 + (indoor.inside ? INDOOR_HEADER_H + 10 : 0)}
           onPick={pickIndoorLevel}
-          onSearch={() => { setIndoorFeatureId(null); setIndoorSearchOpen(true); }}
+          onEnter={indoor.enter}
+          onSearch={openIndoorSearch}
         />
       )}
 
@@ -1890,6 +1983,8 @@ export default function MapScreen() {
           venue={indoor.venue}
           onClose={() => setIndoorSearchOpen(false)}
           onPick={(hit: IndoorHit) => {
+            // Directions open: the way there instead.
+            if (indoor.to) { indoor.directionsTo(hit.featureId); return; }
             // Its floor, selected, in view.
             setIndoorLevel(hit.levelId);
             setIndoorFeatureId(hit.featureId);
@@ -1900,12 +1995,32 @@ export default function MapScreen() {
         />
       )}
 
-      {indoor.venue && indoorFeatureId && !indoorSearchOpen && (
+      {indoor.venue && indoorFeatureId && !indoorSearchOpen && !indoor.to && (
         <IndoorFeatureSheet
           key={indoorFeatureId}
           venue={indoor.venue}
           featureId={indoorFeatureId}
           onClose={() => setIndoorFeatureId(null)}
+          onDirections={() => { indoor.directionsTo(indoorFeatureId); setIndoorFeatureId(null); }}
+        />
+      )}
+
+      {indoor.venue && indoor.to && !indoorSearchOpen && !isNavigationMode && (
+        <IndoorDirectionsSheet
+          venue={indoor.venue}
+          to={indoor.to}
+          from={indoor.from}
+          entrances={indoor.entrances}
+          profile={indoor.profile}
+          route={indoor.route}
+          failure={indoor.failure}
+          computing={indoor.computing}
+          steps={indoor.steps}
+          levelId={indoor.levelId}
+          onFrom={indoor.setFrom}
+          onProfile={indoor.setProfile}
+          onStep={focusIndoorStep}
+          onClose={indoor.clearDirections}
         />
       )}
 
@@ -1961,6 +2076,7 @@ export default function MapScreen() {
           userLng={meLng}
           onSelectStopOnMap={handleSelectStop}
           onFocusCoords={glideToPlace}
+          onGoInside={(lat, lng) => goInsideRef.current(lat, lng)}
           onSelectCorridorRoute={handleSelectCorridorRoute}
         />
       )}
@@ -1981,7 +2097,7 @@ export default function MapScreen() {
           onGoToStop={handleGoToStop}
           onGoInside={(lat, lng) => {
             setSelected(null);
-            glideToPlace(lat, lng);
+            goInsideRef.current(lat, lng);
           }}
         />
       )}
