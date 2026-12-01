@@ -166,8 +166,11 @@ export const MapSheet = forwardRef<MapSheetHandle, MapSheetProps>(
           duration: 220,
           easing: Easing.in(Easing.cubic),
           useNativeDriver: true,
-        }).start(() => {
+        }).start(({ finished }) => {
           closing.current = false;
+          // Stopped before the end: the sheet was reopened (or grabbed) mid-close. It's
+          // staying, so it must not unmount, leave the floating controls, or report a close.
+          if (!finished) return;
           setMounted(false);
           then?.();
         });

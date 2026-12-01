@@ -1,6 +1,6 @@
 import type { IndoorVenue, VenueInView } from "@/services/venues";
 import {
-  bboxAround, defaultLevel, featureLabel, iconOf, levelShape, levelsTopDown, metersBetween, middleOf, occupantsOf, pickVenue, searchVenue, shade,
+  bboxAround, defaultLevel, featureLabel, iconOf, levelShape, levelsTopDown, metersBetween, middleOf, occupantsOf, pickVenue, searchVenue, shade, venueHas,
 } from "../indoor";
 
 const NBO = { lat: -1.2917, lng: 36.8286 };
@@ -176,5 +176,27 @@ describe("finding a shop", () => {
   it("knows the middle of a shape to fly to", () => {
     expect(middleOf({ type: "Polygon", coordinates: [[[0, 0], [2, 0], [2, 4], [0, 4], [0, 0]]] })).toEqual([1, 2]);
     expect(middleOf({ type: "Point", coordinates: [5, 6] })).toEqual([5, 6]);
+  });
+});
+
+describe("venueHas (what \"Go inside\" is offered for)", () => {
+  // A square outline round the station: 36.828–36.830 E, -1.293–-1.291 S.
+  const square = { type: "Polygon" as const, coordinates: [[[36.828, -1.293], [36.830, -1.293], [36.830, -1.291], [36.828, -1.291], [36.828, -1.293]]] };
+
+  it("is yes for a place inside the outline, no for one across the road", () => {
+    const v = venue({ outline: square, display_point: { type: "Point", coordinates: [36.829, -1.292] } });
+    expect(venueHas(v, { lat: -1.2915, lng: 36.8295 })).toBe(true);
+    expect(venueHas(v, { lat: -1.2905, lng: 36.8295 })).toBe(false); // ~55 m north of the outline, ~170 m from the pin
+  });
+
+  it("allows the venue's own pin a little slack at its door", () => {
+    const v = venue({ outline: square, display_point: { type: "Point", coordinates: [36.829, -1.2909] } }); // pin just outside
+    expect(venueHas(v, { lat: -1.2909, lng: 36.829 })).toBe(true);
+  });
+
+  it("without an outline, goes by distance to the pin", () => {
+    const v = venue({ outline: null, display_point: { type: "Point", coordinates: [NBO.lng, NBO.lat] } });
+    expect(venueHas(v, { lat: NBO.lat + 0.0009, lng: NBO.lng })).toBe(true);   // ~100 m
+    expect(venueHas(v, { lat: NBO.lat + 0.0027, lng: NBO.lng })).toBe(false);  // ~300 m
   });
 });

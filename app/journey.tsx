@@ -19,7 +19,8 @@ export default function JourneyDeepLink() {
       const toLoc   = { _type: "location" as const, id: "deep-to",   name: to   ?? "Destination", lat: +to_lat,   lng: +to_lng   };
       useJourneyStore.getState().setJourney(fromLoc, toLoc, null as any);
     }
-    router.replace("/(tabs)/map");
+    // Back to the map already under this screen (a cold start from the link has none: then it's opened).
+    router.dismissTo("/(tabs)/map");
   }, []);
 
   return null;

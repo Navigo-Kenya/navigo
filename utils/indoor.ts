@@ -66,6 +66,29 @@ export function pickVenue(
   return best && bestD <= maxMeters ? best : null;
 }
 
+/** Whether a point is in a ring of [lng, lat] (ray casting; fine at a building's size). */
+function inRing(ring: number[][], lat: number, lng: number): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > lat) !== (yj > lat) && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * Whether a place is this venue (or in it): inside its outline, or within
+ * `nearM` of its point when it has no outline. What "Go inside" is offered for.
+ */
+export function venueHas(venue: IndoorVenue, at: { lat: number; lng: number }, nearM = 150): boolean {
+  const o = venue.venue.outline;
+  const polys = o?.type === "Polygon" ? [o.coordinates] : o?.type === "MultiPolygon" ? o.coordinates : [];
+  if (polys.some((rings) => rings[0] && inRing(rings[0], at.lat, at.lng))) return true;
+  // The venue's own pin can sit at its door, just outside the traced outline: a little slack there.
+  const p = venue.venue.display_point?.coordinates;
+  return !!p && metersBetween(at, { lat: p[1], lng: p[0] }) <= (polys.length ? 60 : nearM);
+}
+
 /** Top floor first, as the picker lists them. */
 export function levelsTopDown(venue: IndoorVenue): IndoorLevel[] {
   return [...venue.levels].sort((a, b) => b.ordinal - a.ordinal);

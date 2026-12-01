@@ -37,12 +37,12 @@ import RouteStepsList            from "@/components/app/RouteStepsList";
 import StopDetailsSheet          from "@/components/app/StopDetailsSheet";
 import StopsLayer                from "@/components/app/StopsLayer";
 import { NavigoIndoorMap }       from "@/components/indoor/NavigoIndoorMap";
-import { IndoorFloorSelector }   from "@/components/indoor/IndoorFloorSelector";
+import { IndoorFloorSelector, IndoorGoInside } from "@/components/indoor/IndoorFloorSelector";
 import { IndoorHeader, INDOOR_HEADER_H } from "@/components/indoor/IndoorHeader";
 import { IndoorDirectionsSheet } from "@/components/indoor/IndoorDirectionsSheet";
 import { IndoorFeatureSheet }    from "@/components/map/IndoorFeatureSheet";
 import { IndoorSearchSheet }     from "@/components/map/IndoorSearchSheet";
-import { middleOf, type IndoorHit } from "@/utils/indoor";
+import { middleOf, venueHas, type IndoorHit } from "@/utils/indoor";
 import { useNavigoIndoor }       from "@/hooks/useNavigoIndoor";
 import type { IndoorStep }       from "@/services/indoorNav/steps";
 import { computeFit }            from "@/utils/cameraFit";
@@ -399,6 +399,13 @@ export default function MapScreen() {
     setIndoorLevel(levelId);
   }, [setIndoorLevel]);
   const openIndoorSearch = useCallback(() => { setIndoorFeatureId(null); setIndoorSearchOpen(true); }, []);
+  // Inside, the building is the map: a stop picked outside lets go (the place you went in
+  // from stays, and its sheet comes back when you leave). Leaving closes the building's sheets.
+  const indoorInside = indoor.inside;
+  useEffect(() => {
+    if (indoorInside) setSelected(null);
+    else { setIndoorFeatureId(null); setIndoorSearchOpen(false); }
+  }, [indoorInside]);
 
   const indoorVenue = indoor.venue;
   const indoorBearing = indoorVenue?.venue.view_bearing ?? 0;
@@ -576,6 +583,11 @@ export default function MapScreen() {
     flyThroughTimersRef.current.forEach(clearTimeout);
     flyThroughTimersRef.current = [];
     isProgrammaticFlightRef.current = false;
+  }, []);
+  // Leaving the map mid-sweep: no camera moves left queued against a map that's gone.
+  useEffect(() => () => {
+    flyThroughTimersRef.current.forEach(clearTimeout);
+    flyThroughTimersRef.current = [];
   }, []);
 
   const runFlyThrough = useCallback(() => {
@@ -885,6 +897,7 @@ export default function MapScreen() {
 
   const handlePoiPress = useCallback((poi: TappedPoi) => {
     glideToPlace(poi.lat, poi.lng);
+    setSelected(null); // a place replaces a stop
     const store = useExploreSearchStore.getState();
     const id = `poi:${poi.id}`;
     // During a search, open the place over the results (closing it returns
@@ -922,6 +935,13 @@ export default function MapScreen() {
   const searchCenter   = useExploreSearchStore((s) => s.searchCenter);
   const selectedPlace  = useExploreSearchStore((s) => s.selectedPlace);
   const categoryActive = searchActive && !!poiCategory;
+  // "Go inside" is offered for what's selected (a place or a stop), when it's the venue on screen.
+  const selectedAt = selectedPlace ? { lat: selectedPlace.lat, lng: selectedPlace.lng } : selected ? { lat: selected.lat, lng: selected.lng } : null;
+  const offerInside = useMemo(
+    () => !!indoor.venue && !!selectedAt && venueHas(indoor.venue, selectedAt),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [indoor.venue, selectedAt?.lat, selectedAt?.lng]
+  );
   const resultPlaces = useMemo(
     () => (categoryActive ? searchPlaces.filter((p) => p.id.startsWith("poi:")) : []),
     [categoryActive, searchPlaces]
@@ -930,6 +950,7 @@ export default function MapScreen() {
 
   const handleResultPress = useCallback((place: ExplorePlaceItem) => {
     Haptics.selectionAsync();
+    setSelected(null); // a place replaces a stop
     glideToPlace(place.lat, place.lng);
     useExploreSearchStore.getState().selectPlace(place);
   }, [glideToPlace]);
@@ -1023,6 +1044,9 @@ export default function MapScreen() {
   const handleSelectStop = useCallback((s: Stop) => {
     stopNavigation();
     setFollowMe(false);
+    // One thing selected at a time: the stop replaces a place (its sheet steps aside, and
+    // closing the stop brings a search's results back).
+    useExploreSearchStore.getState().selectPlace(null);
     setSelected(s);
     setNearestOpen(false);
     camera.animateTo({ center: { latitude: s.lat, longitude: s.lng }, zoom: 17.2, duration: 500 });
@@ -1890,7 +1914,17 @@ export default function MapScreen() {
           onExit={indoor.exit}
         />
       )}
-      {indoor.venue && !isNavigationMode && (
+      {/* Outside: "Go inside" only for the selected place, when it's this venue. Inside: the floors. */}
+      {indoor.venue && !indoor.inside && !isNavigationMode && offerInside && (
+        <IndoorGoInside
+          key={`in-${indoor.venue.venue.uuid}`}
+          venue={indoor.venue}
+          dark={dark}
+          top={topUiBottom + 12}
+          onEnter={indoor.enter}
+        />
+      )}
+      {indoor.venue && indoor.inside && !isNavigationMode && (
         <IndoorFloorSelector
           key={indoor.venue.venue.uuid}
           venue={indoor.venue}
@@ -1978,7 +2012,7 @@ export default function MapScreen() {
         />
       )}
 
-      {indoor.venue && indoorSearchOpen && (
+      {indoor.venue && indoor.inside && indoorSearchOpen && (
         <IndoorSearchSheet
           venue={indoor.venue}
           onClose={() => setIndoorSearchOpen(false)}
@@ -1995,7 +2029,7 @@ export default function MapScreen() {
         />
       )}
 
-      {indoor.venue && indoorFeatureId && !indoorSearchOpen && !indoor.to && (
+      {indoor.venue && indoor.inside && indoorFeatureId && !indoorSearchOpen && !indoor.to && (
         <IndoorFeatureSheet
           key={indoorFeatureId}
           venue={indoor.venue}
@@ -2066,11 +2100,12 @@ export default function MapScreen() {
         onDismiss={() => { setSelectedBus(null); setFollowingBus(false); }}
       />
 
-      {!selected && !activeJourney && (
+      {!selected && !activeJourney && !indoor.inside && (
         <NearestStopsSheet nearestOpen={nearestOpen} setNearestOpen={setNearestOpen} nearest={nearestStops} me={me} onSelect={handleSelectStop} />
       )}
 
-      {!activeJourney && !corridorData && (
+      {/* Places and search results: not under a stop's sheet, nor inside a building (both come back). */}
+      {!activeJourney && !corridorData && !selected && !indoor.inside && (
         <MapSearchContextSheet
           userLat={meLat}
           userLng={meLng}
@@ -2082,7 +2117,7 @@ export default function MapScreen() {
       )}
 
       {/* Tapping any stop on the map opens the unified KakaoMap StopDetailsSheet directly */}
-      {selected && !activeJourney && (
+      {selected && !activeJourney && !indoor.inside && (
         <StopDetailsSheet
           stop={selected}
           allStops={allStops}
