@@ -23,6 +23,8 @@ export interface GridInput {
   units: { rings: XY[][]; walkable: boolean }[];
   /** Doors, as polylines. */
   doors: XY[][];
+  /** Components people walk around (a kiosk, a planter, a bench): their footprints' rings. */
+  obstacles?: XY[][][];
   /** Target cell size in metres (it grows on very large floors to stay under maxCells). */
   cell?: number;
   maxCells?: number;
@@ -131,6 +133,10 @@ export function buildGrid(input: GridInput): Grid {
       g.walk.fill(u.walkable ? 1 : 0, row + a, row + b + 1);
     });
   });
+  // Components that block: cut out of the floor, without becoming a place to go to.
+  for (const rings of input.obstacles ?? []) {
+    scanline(g, rings, (cy, a, b) => g.walk.fill(0, cy * w + a, cy * w + b + 1));
+  }
   // Doors open a way through whatever wall they're drawn on.
   for (const d of input.doors) stroke(g, d, 0.9, (i) => { g.walk[i] = 1; });
   return g;

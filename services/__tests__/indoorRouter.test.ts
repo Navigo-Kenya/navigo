@@ -128,6 +128,26 @@ describe("indoor router: a two-floor venue", () => {
     expect(steps.find((s) => s.kind === "connector")?.toLevelId).toBe("L1");
     expect(steps[steps.length - 1].text).toBe("You've arrived at Café One");
   });
+
+  it("walks around a component that blocks the way, and through one that doesn't", () => {
+    // A counter across most of the ground-floor corridor, leaving a gap by the shop's wall.
+    const withCounter = (blocks?: boolean) => {
+      const v = venue();
+      v.features.features.push({
+        type: "Feature", id: "counter", geometry: rect(20, 0, 22, 6.5),
+        properties: { id: "counter", kind: "fixture", category: "counter", level: "L0", ordinal: 0, height: 1.1, ...(blocks === undefined ? {} : { blocks }) },
+      } as unknown as IndoorVenue["features"]["features"][number]);
+      return v;
+    };
+    const plain = route(venue(), "door", "shopB", "stepFree");
+    const around = route(withCounter(), "door", "shopB", "stepFree");
+    const inner = [[[20.5, 0.5], [21.5, 0.5], [21.5, 6], [20.5, 6], [20.5, 0.5]]] as [number, number][][];
+    expect(samples(plain, "L0").some((p) => insideRings(p, inner))).toBe(true);
+    expect(samples(around, "L0").some((p) => insideRings(p, inner))).toBe(false);
+    expect(around.meters).toBeGreaterThan(plain.meters);
+    // A rug (blocks: false) is walked over.
+    expect(route(withCounter(false), "door", "shopB", "stepFree").meters).toBeCloseTo(plain.meters, 1);
+  });
 });
 
 describe("indoor router: Sarit Centre (golden)", () => {

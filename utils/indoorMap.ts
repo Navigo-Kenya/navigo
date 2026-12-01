@@ -33,10 +33,13 @@ export function venueShape(venue: IndoorVenue, dark: boolean): GeoJSON.FeatureCo
   for (const f of venue.features.features) {
     const p = f.properties;
     if (!f.geometry) continue;
+    // A space's floor finish, when set, is its colour; a component wears its own.
+    const finish = p.finish?.floor ? venue.finishes?.floor[p.finish.floor]?.color : undefined;
     const color =
-      p.kind === "unit" ? shade(venue.colors[p.category] ?? UNIT_FALLBACK, dark)
+      p.kind === "unit" ? shade(finish ?? venue.colors[p.category] ?? UNIT_FALLBACK, dark)
         : p.kind === "opening" ? OPENING_COLORS[p.category] ?? OPENING_COLORS.pedestrian
-          : AMENITY_COLOR;
+          : p.kind === "fixture" ? shade(venue.fixtures?.[p.category]?.color ?? "#94A3B8", dark)
+            : AMENITY_COLOR;
     const flat = p.kind === "unit" && FLAT.has(p.category);
     const px = LABEL_PX[p.label?.size ?? (p.anchor ? "med" : "m")] ?? LABEL_PX.m;
     const text = p.kind === "opening" ? "" : (p.label?.text ?? p.name ?? "").replace(/\|/g, "\n");
@@ -55,7 +58,10 @@ export function venueShape(venue: IndoorVenue, dark: boolean): GeoJSON.FeatureCo
         room: p.kind === "unit" && !flat,
         h: p.kind === "unit" && !flat ? WALL_M[p.category] ?? 3.0 : 0,
         void: p.category === "opentobelow",
-        rank: { unit: 0, opening: 1, amenity: 2 }[p.kind],
+        rank: { unit: 0, opening: 1, amenity: 2, fixture: 1 }[p.kind],
+        // A component: from its height above the floor to its top (metres).
+        base: p.kind === "fixture" ? p.elevation ?? 0 : 0,
+        top: p.kind === "fixture" ? (p.elevation ?? 0) + Math.max(0.05, p.height ?? 1) : 0,
         icon: p.kind === "amenity" ? iconOf(p.category) : "",
         rotate: p.rotate ?? 0,
         label: placed ? "" : text,

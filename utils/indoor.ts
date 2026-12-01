@@ -97,6 +97,7 @@ export function featureLabel(venue: IndoorVenue, f: Pick<IndoorFeature["properti
   if (f.name) return f.name;
   if (f.kind === "unit") return venue.labels.units[f.category] ?? "Space";
   if (f.kind === "amenity") return venue.labels.amenities[f.category] ?? "Point";
+  if (f.kind === "fixture") return venue.fixtures?.[f.category]?.label ?? "Component";
   return OPENING_LABELS[f.category] ?? "Door";
 }
 
@@ -135,7 +136,7 @@ export const LABEL_PX: Record<string, number> = { s: 10, m: 11.5, med: 12.5, l: 
  *   - `label` features: names the plan places itself, at their own point.
  */
 export function levelShape(venue: IndoorVenue, levelId: string | null, dark: boolean): GeoJSON.FeatureCollection {
-  const rank = { unit: 0, opening: 1, amenity: 2 } as const;
+  const rank = { unit: 0, opening: 1, amenity: 2, fixture: 1 } as const;
   const features: GeoJSON.Feature[] = [];
   const level = venue.levels.find((l) => l.id === levelId);
   if (level?.outline) {
