@@ -18,7 +18,6 @@ import {
   PanResponder,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   View,
@@ -51,6 +50,7 @@ import { StopEditForm } from "./stop/StopEditForm";
 import { StopReportForm } from "./stop/StopReportForm";
 import { Icon } from "@/components/icons/Icon";
 import { ViewInsideButton } from "@/components/map/ViewInsideButton";
+import { shareLink, stopLink } from "@/utils/shareLinks";
 
 const ORANGE = "#FF6F00";
 const BLUE = "#2563EB";
@@ -361,10 +361,9 @@ export default function StopDetailsSheet({
     setSaveTarget({ name: stop.name, lat: Number(stop.lat), lng: Number(stop.lng), type: "stop", place_id: stop.id, category: typeLabel });
   };
 
+  // navigo.co.ke/s/<id>: opens this stop's sheet in Navigo (or the store, without the app).
   const share = () =>
-    Share.share({
-      message: `${stop.name}${landmark ? ` (${landmark})` : ""}\nhttps://navigo.co.ke/route?tLat=${stop.lat}&tLng=${stop.lng}&tName=${encodeURIComponent(stop.name)}`,
-    }).catch(() => {});
+    shareLink(`${stop.name}${landmark ? ` (${landmark})` : ""}, on Navigo`, stopLink(stop.id));
 
   const go = async (role: "from" | "to") => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);

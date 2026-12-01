@@ -56,11 +56,11 @@ module.exports = {
           "action": "VIEW",
           "autoVerify": true,
           "data": [
-            {
-              "scheme": "https",
-              "host": "navigo.co.ke",
-              "pathPrefix": "/route"
-            }
+            // Shared links (utils/shareLinks.ts): journeys, stops, places, short links.
+            { "scheme": "https", "host": "navigo.co.ke", "pathPrefix": "/route" },
+            { "scheme": "https", "host": "navigo.co.ke", "pathPrefix": "/s/" },
+            { "scheme": "https", "host": "navigo.co.ke", "pathPrefix": "/p/" },
+            { "scheme": "https", "host": "navigo.co.ke", "pathPrefix": "/l/" }
           ],
           "category": [
             "BROWSABLE",

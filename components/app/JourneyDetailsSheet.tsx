@@ -13,7 +13,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   View,
@@ -22,6 +21,7 @@ import {
 import { Icon } from "@/components/icons/Icon";
 import { modeIconName } from "@/components/app/StopTypeBadge";
 import { isStreetMode } from "@/utils/streetModes";
+import { journeyLink, shareLink } from "@/utils/shareLinks";
 
 const STREET_MODE_LABEL: Record<string, string> = {
   WALK: "Walk",
@@ -214,17 +214,12 @@ export default function JourneyDetailsSheet({
   const handleShare = async () => {
     const from = activeJourney.fromLoc;
     const to = activeJourney.toLoc;
-    const fName = encodeURIComponent(from?.name || "Origin");
-    const tName = encodeURIComponent(to?.name || "Destination");
-    const url = `https://navigo.co.ke/route?fLat=${from.lat}&fLng=${from.lng}&tLat=${to.lat}&tLng=${to.lng}&fName=${fName}&tName=${tName}`;
-    try {
-      await Share.share({
-        message: `Check out this route to ${
-          to?.name || "your destination"
-        } on Navigo:\n\n${url}`,
-        title: "Shared Route",
-      });
-    } catch {}
+    // A short link (navigo.co.ke/l/<code>) that opens the planner with both ends filled in.
+    const url = await journeyLink(
+      { name: from?.name || "Origin", lat: from.lat, lng: from.lng },
+      { name: to?.name || "Destination", lat: to.lat, lng: to.lng },
+    );
+    await shareLink(`From ${from?.name || "here"} to ${to?.name || "your destination"} on Navigo`, url);
   };
 
   const anchor = navAnchorRef.current;
