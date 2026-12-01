@@ -77,6 +77,16 @@ export interface IndoorOccupant {
   description?: string;
 }
 
+/** An escalator, lift, stairs or ramp linking floors: one stop (a point or space) per floor, bottom first. */
+export interface IndoorConnector {
+  id: string;
+  kind: "elevator" | "escalator" | "stairs" | "ramp" | string;
+  name: string | null;
+  direction: "up" | "down" | "both" | string;
+  accessible: boolean;
+  stops: { feature: string; level: string; ordinal: number }[];
+}
+
 export interface IndoorVenue {
   venue: {
     id: string;
@@ -89,10 +99,16 @@ export interface IndoorVenue {
     outline: GeoJSON.Polygon | GeoJSON.MultiPolygon | null;
     default_level: string | null;
     source?: IndoorSource | null;
+    /** Our place for it on the map, when there is one. */
+    poi_id?: number | null;
+    /** How far the plans turn to read as drawn (degrees clockwise): the indoor map's camera bearing. */
+    view_bearing?: number;
   };
   levels: IndoorLevel[];
   features: { type: "FeatureCollection"; features: IndoorFeature[] };
   occupants: IndoorOccupant[];
+  /** Floor connectors (older snapshots have none: the router then stays on one floor). */
+  connectors?: IndoorConnector[];
   /** Fill colour per space category used in this venue. */
   colors: Record<string, string>;
   labels: {
