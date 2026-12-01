@@ -1,13 +1,14 @@
 // hooks/useNavigoIndoor.ts
 //
-// The state of the Navigo indoor map, in two modes:
+// The state of the Navigo indoor map. Going inside is always a choice:
 //
-//   - peek: zoomed in near a venue, its floors show on the street map (as
-//     Mapbox's indoor maps do) with a floor selector;
-//   - inside: entered ("Inside" on a sheet, the selector's door, a shop's
-//     directions). The building becomes the map: the street around it is
-//     quieted, the camera turns to the plans' own bearing, and you can find
-//     your way through it, floor to floor.
+//   - nearby: zoomed in close to a venue, the map offers to go in ("Go
+//     inside Sarit Centre"); the street map keeps the building as it is
+//     outside (its 3D model, when it has one);
+//   - inside: entered (that offer, "Inside" on a sheet, a shop's
+//     directions). The building becomes the map: its floors, the street
+//     around it quieted, the camera at the plans' own bearing, and the way
+//     through it, floor to floor.
 //
 // It also holds the way through: from (an entrance, a shop, a spot), to (a
 // shop, a point), a profile (any way, no stairs, step-free), and the route
@@ -37,13 +38,16 @@ export interface IndoorEntrance extends NamedPlace {
 }
 
 export interface NavigoIndoor {
+  /** The venue you're inside, or null outside. */
   venue: IndoorVenue | null;
+  /** Outside, the venue the map is close to: the one it offers to go into. */
+  nearby: IndoorVenue | null;
   levelId: string | null;
   setLevelId: (id: string) => void;
   inside: boolean;
   /** Enter the venue nearest a point (a sheet's "Inside"); resolves with it, or null when there's none. */
   enterAt: (lat: number, lng: number) => Promise<IndoorVenue | null>;
-  /** Enter the venue already on screen. */
+  /** Enter the venue nearby. */
   enter: () => void;
   exit: () => void;
   entrances: IndoorEntrance[];
@@ -69,8 +73,9 @@ export function useNavigoIndoor(
 ): NavigoIndoor {
   const peek = useIndoorVenue(center, zoom, enabled);
   const [entered, setEntered] = useState<IndoorVenue | null>(null);
-  const venue = enabled ? entered ?? peek.venue : null;
-  const inside = enabled && !!entered;
+  const venue = enabled ? entered : null;
+  const inside = !!venue;
+  const nearby = enabled && !entered ? peek.venue : null;
 
   // The floor, remembered per venue.
   const [picked, setPicked] = useState<Record<string, string>>({});
@@ -184,6 +189,7 @@ export function useNavigoIndoor(
 
   return {
     venue,
+    nearby,
     levelId,
     setLevelId,
     inside,

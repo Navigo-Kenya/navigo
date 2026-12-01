@@ -40,6 +40,7 @@ import { NavigoIndoorMap }       from "@/components/indoor/NavigoIndoorMap";
 import { IndoorFloorSelector }   from "@/components/indoor/IndoorFloorSelector";
 import { IndoorHeader, INDOOR_HEADER_H } from "@/components/indoor/IndoorHeader";
 import { IndoorDirectionsSheet } from "@/components/indoor/IndoorDirectionsSheet";
+import { IndoorEnterPill }       from "@/components/indoor/IndoorEnterPill";
 import { IndoorFeatureSheet }    from "@/components/map/IndoorFeatureSheet";
 import { IndoorSearchSheet }     from "@/components/map/IndoorSearchSheet";
 import { middleOf, type IndoorHit } from "@/utils/indoor";
@@ -385,11 +386,10 @@ export default function MapScreen() {
 
   const isNavigationMode = navStarted;
 
-  // Indoor maps: the venue on screen once zoomed in (a station's platforms,
-  // halls and doors), its floor picker, and the space tapped.
-  // The Navigo indoor map: peeking at a venue as you zoom in, or inside it
-  // (its own map: the street quieted, the plans at their own bearing), with
-  // its floors, the space tapped, and the way through it.
+  // The Navigo indoor map. Going inside is a choice: close to a venue the map
+  // offers it ("Go inside"); inside, the building is the map (its floors, the
+  // street quieted, no outdoor places, the plans at their own bearing), with
+  // the space tapped and the way through it.
   const indoor = useNavigoIndoor(viewCenter, viewZoom, !isNavigationMode, me ? { lat: me.latitude, lng: me.longitude } : null);
   const [indoorFeatureId, setIndoorFeatureId] = useState<string | null>(null);
   const [indoorSearchOpen, setIndoorSearchOpen] = useState(false);
@@ -1733,13 +1733,13 @@ export default function MapScreen() {
 
             {/* Our POIs (Overture + console), below routes, stops and reports. */}
             <PoiLayer
-              visible
+              visible={!indoor.inside}
               navigating={isNavigationMode}
               focusCategory={categoryActive && !activeJourney ? poiCategory : null}
               excludeIds={isNavigationMode || activeJourney ? journeyPoiIds : resultPoiIds}
               standardStyle={standardStyle}
               lightPreset={lightPreset}
-              hide3d={indoor.inside}
+              indoorFocus={indoor.inside}
               dark={dark}
               onPress={handlePoiPress}
             />
@@ -1880,6 +1880,9 @@ export default function MapScreen() {
         )
       )}
 
+      {indoor.nearby && !isNavigationMode && !activeJourney && (
+        <IndoorEnterPill venue={indoor.nearby} dark={dark} top={topUiBottom + 10} onEnter={indoor.enter} />
+      )}
       {indoor.venue && !isNavigationMode && indoor.inside && (
         <IndoorHeader
           venue={indoor.venue}
@@ -1907,6 +1910,8 @@ export default function MapScreen() {
 
       <MapFloatingUI
         onRecenter={handleRecenter}
+        hideTopBar={indoor.inside && !isNavigationMode}
+        topInset={indoor.inside && !isNavigationMode ? INDOOR_HEADER_H + 10 : 0}
         onOpenSearch={() => {
           if (chipJustPressedRef.current) { chipJustPressedRef.current = false; return; }
           router.push("/search");

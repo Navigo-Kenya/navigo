@@ -79,8 +79,12 @@ interface Props {
   standardStyle: boolean;
   /** Mapbox Standard's light; the only import of "basemap" lives here, so it carries this too. */
   lightPreset?: "dawn" | "day" | "dusk" | "night";
-  /** Inside a venue (the Navigo indoor map): the basemap's 3D buildings and objects off, so nothing stands over the floor. */
-  hide3d?: boolean;
+  /**
+   * Inside a venue (the Navigo indoor map): no places at all, ours or Mapbox's (the venue's own
+   * shops and points are the places now), and the basemap's 3D buildings and objects off, so
+   * nothing stands over the floor.
+   */
+  indoorFocus?: boolean;
   dark: boolean;
   onPress: (poi: TappedPoi) => void;
 }
@@ -94,7 +98,7 @@ export const PoiLayer = memo(function PoiLayer({
   excludeIds,
   standardStyle,
   lightPreset = "day",
-  hide3d = false,
+  indoorFocus = false,
   dark,
   onPress,
 }: Props) {
@@ -135,10 +139,10 @@ export const PoiLayer = memo(function PoiLayer({
         <NativeStyleImport
           id="basemap"
           existing
-          config={{ showPointOfInterestLabels: !visible, lightPreset, show3dBuildings: !hide3d, show3dObjects: !hide3d }}
+          config={{ showPointOfInterestLabels: !visible && !indoorFocus, lightPreset, show3dBuildings: !indoorFocus, show3dObjects: !indoorFocus }}
         />
       ) : (
-        visible && (
+        (visible || indoorFocus) && (
           <NativeSymbolLayer id="poi-label" existing style={{ visibility: "none" }} />
         )
       )}

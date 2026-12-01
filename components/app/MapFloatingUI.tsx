@@ -171,6 +171,10 @@ export interface MapFloatingUIProps {
   /** Centre of the map camera: weather describes the area being looked at. */
   areaLat?: number | null;
   areaLng?: number | null;
+  /** Inside a venue (the Navigo indoor map): its header takes the search bar's place. */
+  hideTopBar?: boolean;
+  /** Space kept clear under the top edge by another bar (the indoor header): the right-hand buttons start below it. */
+  topInset?: number;
 }
 
 export default function MapFloatingUI({
@@ -226,6 +230,8 @@ export default function MapFloatingUI({
   userLng,
   areaLat,
   areaLng,
+  hideTopBar = false,
+  topInset = 0,
 }: MapFloatingUIProps) {
   const insets = useSafeAreaInsets();
 
@@ -297,7 +303,7 @@ export default function MapFloatingUI({
   const [topBarBottom, setTopBarBottom] = useState(0);
   const [leftWidgetH, setLeftWidgetH] = useState(62);
 
-  const hasTopBar = !activeJourney || navigating;
+  const hasTopBar = (!activeJourney || navigating) && !hideTopBar;
   const topEdge = !hasTopBar
     ? insets.top + 4
     : topBarBottom || insets.top + 118;
@@ -307,7 +313,7 @@ export default function MapFloatingUI({
   }, [topEdge]);
 
   const showCompass = Math.abs(cameraHeading) > 2 || navigating;
-  const stackTop = topEdge + STACK_GAP;
+  const stackTop = topEdge + STACK_GAP + topInset;
   const restBottom = Math.max(insets.bottom, 12) + TAB_BAR_CLEARANCE;
 
   // A card riding on the sheet (intermediate-stop info) reserves its height;
