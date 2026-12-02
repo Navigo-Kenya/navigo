@@ -58,6 +58,9 @@ import { RouteService }        from "@/services/route";
 import { ReportService }       from "@/services/report";
 import type { ReportCategory, ReportVoteResult, TransitReport } from "@/services/report";
 import { StopService }         from "@/services/stop";
+import { Storage }             from "@/app/lib/storage";
+import { buildShortcuts }      from "@/utils/mapShortcuts";
+import type { MapShortcutChip } from "@/components/app/MapFloatingUI";
 import { CacheService, CACHE_KEYS, CACHE_TTL } from "@/services/cache";
 import { UnifiedLocation, useJourneyStore } from "@/store/journeyStore";
 import { useMapLayersStore }   from "@/store/mapLayersStore";
@@ -66,7 +69,7 @@ import { useOfflineMapStore }  from "@/store/offlineMapStore";
 import { Stop, humanizeStep, mToNice, sToMin } from "@/utils/mapHelpers";
 import { buildFlyThroughKeyframes, flyThroughZoom } from "@/utils/flyThrough";
 
-import { useRouter }      from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useSavedStore }  from "@/store/savedStore";
 import { usePrefsStore }  from "@/store/prefsStore";
@@ -287,6 +290,7 @@ export default function MapScreen() {
   }, [activeStyleURL]);
 
   const { journeys, addJourney, removeJourney } = useSavedStore();
+  const savedPlaces = useSavedStore((s) => s.places);
   const { prefs, load: loadPrefs } = usePrefsStore();
   useEffect(() => { loadPrefs(); }, [loadPrefs]);
 
@@ -557,6 +561,27 @@ export default function MapScreen() {
 
   const meLat   = me?.latitude  ?? null;
   const meLng   = me?.longitude ?? null;
+
+  // ── Shortcuts at the front of the chip row (utils/mapShortcuts) ──
+  // The stage nearest you: fetched once there's a fix, again after moving 300 m.
+  const [nearestStage, setNearestStage] = useState<Stop | null>(null);
+  const nearestAtRef = useRef<{ lat: number; lng: number } | null>(null);
+  useEffect(() => {
+    if (meLat == null || meLng == null) return;
+    const last = nearestAtRef.current;
+    if (last && Math.hypot((meLat - last.lat) * 111_320, (meLng - last.lng) * 111_320 * Math.cos(meLat * Math.PI / 180)) < 300) return;
+    nearestAtRef.current = { lat: meLat, lng: meLng };
+    StopService.getNearbyStops(meLat, meLng, 1000, 1)
+      .then((list) => setNearestStage((list?.[0] as Stop | undefined) ?? null))
+      .catch(() => {});
+  }, [meLat, meLng]);
+  // Your last places (the search screen keeps them), re-read when the map comes back.
+  const [recentPlaces, setRecentPlaces] = useState<{ id: string; name: string; lat: number; lng: number }[]>([]);
+  useFocusEffect(useCallback(() => {
+    Storage?.getItem("location-recents-v1")
+      .then((raw) => setRecentPlaces(raw ? (JSON.parse(raw) as typeof recentPlaces) : []))
+      .catch(() => {});
+  }, []));
   const meSpeed = me?.speed     ?? 0;
 
   const { walkLegs, transitLegs, nodeMarkers, locMarkers, intermediateStops, steps, routeInfo, routeLoading } =
@@ -1627,6 +1652,31 @@ export default function MapScreen() {
     return { type: "FeatureCollection", features } as GeoJSON.FeatureCollection;
   }, [meLat, meLng, me?.heading, beamHeading, isNavigationMode, navModel, navMode, rideLeg, followZoom, fadeFrom]);
 
+  // Home, Work, your stage, your last places: one tap from the map.
+  const shortcutChips = useMemo<MapShortcutChip[]>(() => {
+    const home = savedPlaces.find((p) => p.pin === "home");
+    const work = savedPlaces.find((p) => p.pin === "work");
+    const goTo = (lat: number, lng: number, name: string) =>
+      router.push({ pathname: "/route", params: { tLat: String(lat), tLng: String(lng), tName: name } } as any);
+    return buildShortcuts({
+      home: home ? { id: home.id, name: home.name, lat: Number(home.lat), lng: Number(home.lng) } : null,
+      work: work ? { id: work.id, name: work.name, lat: Number(work.lat), lng: Number(work.lng) } : null,
+      nearestStage,
+      me: meLat != null && meLng != null ? { lat: meLat, lng: meLng } : null,
+      recents: recentPlaces,
+      hour: new Date().getHours(),
+    }).map((sc) => ({
+      key: sc.key,
+      label: sc.label,
+      sub: sc.sub,
+      icon: sc.kind === "home" ? "home" : sc.kind === "work" ? "business" : sc.kind === "stage" ? "bus" : "time-outline",
+      iconColor: sc.kind === "stage" ? "#2563EB" : sc.kind === "recent" ? "#6B7280" : "#FF6F00",
+      onPress: () => {
+        if (sc.kind === "stage" && nearestStage) handleSelectStop(nearestStage);
+        else goTo(sc.point.lat, sc.point.lng, sc.kind === "home" ? "Home" : sc.kind === "work" ? "Work" : sc.label);
+      },
+    }));
+  }, [savedPlaces, nearestStage, meLat, meLng, recentPlaces, router, handleSelectStop]);
 
   return (
     <View style={{ flex: 1, backgroundColor: BG }}>
@@ -1940,6 +1990,7 @@ export default function MapScreen() {
       )}
 
       <MapFloatingUI
+        shortcuts={shortcutChips}
         onRecenter={handleRecenter}
         onOpenSearch={() => {
           if (chipJustPressedRef.current) { chipJustPressedRef.current = false; return; }

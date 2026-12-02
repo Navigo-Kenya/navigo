@@ -46,7 +46,7 @@ import {
   useSheetAccessoryHeight,
   useSheetTop,
 } from "./mapSheetInsets";
-import { Icon } from "@/components/icons/Icon";
+import { Icon, type IconName } from "@/components/icons/Icon";
 import { useNotificationStore } from "@/store/notificationStore";
 
 const ORANGE = "#FF6F00";
@@ -100,7 +100,20 @@ export const QUICK_CATEGORIES: readonly {
 /** Camera moved this far from the last category search: offer "Search this area". */
 const SEARCH_AREA_MOVE_M = 500;
 
+/** A personal chip at the front of the row: Home, Work, your stage, a recent place. */
+export interface MapShortcutChip {
+  key: string;
+  icon: IconName;
+  iconColor: string;
+  label: string;
+  /** Small text after the label ("3 min walk"). */
+  sub?: string | null;
+  onPress: () => void;
+}
+
 export interface MapFloatingUIProps {
+  /** Where you're likely going next (utils/mapShortcuts), before the categories. */
+  shortcuts?: MapShortcutChip[];
   onRecenter: () => void;
   onOpenSearch: () => void;
   onOpenReport: () => void;
@@ -175,6 +188,7 @@ export interface MapFloatingUIProps {
 }
 
 export default function MapFloatingUI({
+  shortcuts = [],
   onRecenter,
   onOpenSearch,
   onOpenReport,
@@ -754,6 +768,27 @@ export default function MapFloatingUI({
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.chipsScroll}
             >
+              {/* Yours first: Home, Work, your stage, your last places. */}
+              {shortcuts.map((sc) => (
+                <PressableScale
+                  key={sc.key}
+                  onPress={() => { Haptics.selectionAsync(); sc.onPress(); }}
+                  accessibilityRole="button"
+                  accessibilityLabel={sc.sub ? `${sc.label}, ${sc.sub}` : sc.label}
+                  style={[styles.modeChip, { backgroundColor: cardBg, borderColor: borderCol }]}
+                >
+                  <Icon name={sc.icon} size={15} color={sc.iconColor} />
+                  <Text style={[styles.modeChipText, styles.shortcutText, { color: textPrimary }]} numberOfLines={1}>
+                    {sc.label}
+                  </Text>
+                  {!!sc.sub && (
+                    <Text style={[styles.modeChipText, { color: textMuted, fontWeight: "500" }]} numberOfLines={1}>
+                      {sc.sub}
+                    </Text>
+                  )}
+                </PressableScale>
+              ))}
+              {shortcuts.length > 0 && <View style={[styles.chipDivider, { backgroundColor: borderCol }]} />}
               {QUICK_CATEGORIES.map((cat) => (
                 <PressableScale
                   key={cat.key}
@@ -1187,6 +1222,15 @@ const styles = StyleSheet.create({
   modeChipText: {
     fontSize: 12.5,
     fontWeight: "600",
+  },
+  shortcutText: {
+    maxWidth: 140,
+  },
+  chipDivider: {
+    width: 1,
+    alignSelf: "stretch",
+    marginVertical: 6,
+    marginHorizontal: 2,
   },
   activeSearchHeader: {
     paddingHorizontal: 12,
