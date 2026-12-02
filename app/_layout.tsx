@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
-import { View } from "react-native";
+import { AppState, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import NetInfo from "@react-native-community/netinfo";
 import { useNetworkStore } from "@/store/networkStore";
@@ -11,14 +11,14 @@ import { registerLocationTask } from "@/tasks/locationTask";
 // Side-effect import: defines the alight-geofence TaskManager task at module
 // scope so the OS can relaunch it even when the JS nav loop is dead.
 import "@/services/alightGeofence";
-import { requestNotificationPermission, registerPushToken, syncTokenWithBackend, setupNotificationTapHandler } from "@/services/notifications";
-import { useNotificationStore } from "@/store/notificationStore";
+import { refreshUnreadCount, registerIfAllowed, setupNotificationTapHandler } from "@/services/notifications";
 import { useAuthStore } from "@/store/authStore";
 import api from "@/services/apiClient";
 import { syncQuickActions } from "@/services/quickActions";
 import { useSavedStore } from "@/store/savedStore";
 import { RewardToast } from "@/components/contribution/RewardToast";
 import { InAppBanner } from "@/components/notifications/InAppBanner";
+import { NotificationPrimer } from "@/components/notifications/NotificationPrimer";
 import { useQuickActionRouting } from "expo-quick-actions/router";
 import Mapbox from "@rnmapbox/maps";
 import * as Sentry from "@sentry/react-native";
@@ -52,8 +52,6 @@ const qc = new QueryClient({
 function RootLayout() {
   const [loaded] = useFonts({ Inter_400Regular, Inter_600SemiBold, Inter_700Bold });
   const setOnline         = useNetworkStore((s) => s.setOnline);
-  const setPushToken      = useNotificationStore((s) => s.setPushToken);
-  const setPermGranted    = useNotificationStore((s) => s.setPermissionGranted);
 
   // Home-screen quick actions deep-link into the router (params.href).
   useQuickActionRouting();
@@ -78,29 +76,19 @@ function RootLayout() {
   }, [setOnline]);
 
   useEffect(() => {
-    let tapHandlerCleanup: (() => void) | undefined;
-
-    (async () => {
-      const granted = await requestNotificationPermission();
-      setPermGranted(granted);
-      if (!granted) return;
-
-      const token = await registerPushToken();
-      if (token) {
-        setPushToken(token);
-        // Only sync with backend if the user is already authenticated.
-        // If not yet authenticated, setAuth() (after login) and initialize()
-        // (for returning users) will both pick up the token from the store.
-        if (useAuthStore.getState().isAuthenticated) {
-          syncTokenWithBackend(token).catch(() => {});
-        }
-      }
-
-      tapHandlerCleanup = setupNotificationTapHandler();
-    })();
-
-    return () => tapHandlerCleanup?.();
-  }, [setPermGranted, setPushToken]);
+    // Taps on notifications open what they're about, from the start (a cold
+    // start from a notification included).
+    const tapHandlerCleanup = setupNotificationTapHandler();
+    // Already allowed: register this phone (signed in, the token goes to the
+    // server; signing in later sends it from the auth store). Not yet: no
+    // question at launch. It's asked when it means something (the first
+    // guided trip, or settings), after our own explanation.
+    registerIfAllowed().catch(() => {});
+    refreshUnreadCount();
+    // Back in the app: what came in meanwhile shows on the bell.
+    const sub = AppState.addEventListener("change", (st) => { if (st === "active") refreshUnreadCount(); });
+    return () => { tapHandlerCleanup(); sub.remove(); };
+  }, []);
 
   if (!loaded) return <View style={{ flex: 1, backgroundColor: "#0A0A0A" }} />;
 
@@ -121,6 +109,7 @@ function RootLayout() {
         {/* Above every screen: a notification that arrives while the app is
             open, and the thanks after a contribution. */}
         <InAppBanner />
+        <NotificationPrimer />
         <RewardToast />
       </QueryClientProvider>
     </SafeAreaProvider>

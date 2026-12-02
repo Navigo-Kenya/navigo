@@ -55,7 +55,7 @@ type Key = keyof N;
 const DEFAULTS: N = {
   master: true, sound: true, route_changes: true, disruptions: true, stop_updates: false,
   bus_arriving: true, journey_reminder: true, turn_by_turn: false, nearby_contrib: true,
-  points_earned: true, route_reports: true, tips: false, app_news: false,
+  points_earned: true, route_reports: true, tips: false, app_news: false, promos: false,
 };
 
 /** The switches, each with what sends it. */
@@ -85,6 +85,7 @@ const GROUPS: { title: string; rows: { key: Key; icon: IconName; label: string; 
     rows: [
       { key: "tips", icon: "sparkles", label: "Tips", desc: "Now and then, a way to get more out of Navigo." },
       { key: "app_news", icon: "megaphone", label: "News and new features", desc: "What's new in Navigo." },
+      { key: "promos", icon: "pricetag", label: "Offers", desc: "Discounts and promotions from Navigo and its partners. Only if you want them." },
     ],
   },
 ];

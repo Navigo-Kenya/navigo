@@ -14,6 +14,7 @@ import { create } from "zustand";
 import type { IconName } from "@/components/icons/Icon";
 import { useNavStateStore } from "@/store/navStateStore";
 import { useNotificationStore } from "@/store/notificationStore";
+import { appPathOf } from "@/utils/appPath";
 
 export type NotifKind = "trip" | "transit" | "community" | "navigo";
 
@@ -43,6 +44,15 @@ const TYPE_KIND: Record<string, NotifKind> = {
   streak: "community",
   tips: "navigo",
   app_news: "navigo",
+  // Console campaigns (api: Services/Notifications/Campaigns).
+  update: "navigo",
+  tip: "navigo",
+  promo: "navigo",
+  info: "navigo",
+  alert: "transit",
+  warning: "transit",
+  emergency: "transit",
+  league: "community",
 };
 
 export function kindOf(type: string | null | undefined): NotifKind {
@@ -165,7 +175,8 @@ export async function foregroundPresentation(
       kind,
       title: content.title,
       body: content.body ?? "",
-      screen: typeof data.screen === "string" ? data.screen : null,
+      // A screen, or a Navigo link (a campaign's): both open in the app.
+      screen: appPathOf(data.screen) ?? appPathOf(data.url),
       at: Date.now(),
     });
   }

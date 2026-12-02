@@ -1,11 +1,12 @@
 // app/(account)/notification-inbox.tsx
 //
-// The inbox, read the way Snapchat reads chats: a coloured circle for each
-// kind (trips, service alerts, points, Navigo), the title in bold while
-// it's new, and a status line, a filled mark "New alert · 3m" or an outline
-// "Opened · 2h". Chips filter by kind. A tap opens what it's about (and
-// marks it read); one with nowhere to go opens up to show all its text.
-// Hold one for its actions. Pull to refresh.
+// The inbox: every notification, newest first, in Today / This week /
+// Earlier. Each row: a tinted tile for its kind (trips, service alerts,
+// points, Navigo), the title and how long ago, two lines of text, and an
+// orange dot while it's new. Chips filter by kind. A tap opens what it's
+// about (an app screen or a Navigo link) and marks it read; one with nowhere
+// to go opens up to show all its text. Hold one for its actions. Pull to refresh.
+// Reached from the bell on the map.
 import { ScreenHeader } from "@/components/app/ScreenHeader";
 import ApiClient from "@/services/apiClient";
 import { CacheService, CACHE_KEYS, CACHE_TTL } from "@/services/cache";
@@ -13,6 +14,7 @@ import {
   KIND_META,
   KIND_ORDER,
   kindOf,
+  ago,
   sectionOf,
   statusLine,
   type NotifKind,
@@ -36,6 +38,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "@/components/icons/Icon";
+import { appPathOf } from "@/utils/appPath";
 
 const ORANGE = "#FF6F00";
 
@@ -59,6 +62,7 @@ type Filter = "all" | NotifKind;
 
 function makeC(dark: boolean) {
   return {
+    dark,
     bg: dark ? "#0F0F10" : "#FFFFFF",
     text: dark ? "#F4F4F5" : "#111827",
     sub: dark ? "#A1A1AA" : "#6B7280",
@@ -69,7 +73,8 @@ function makeC(dark: boolean) {
 }
 type Palette = ReturnType<typeof makeC>;
 
-const screenOf = (n: ApiNotification) => (typeof n.data?.screen === "string" ? (n.data.screen as string) : null);
+/** Where a tap goes: an app screen, or a Navigo link (a campaign's), as its app path. */
+const screenOf = (n: ApiNotification) => appPathOf(n.data?.screen) ?? appPathOf(n.data?.url);
 
 // ── A row ────────────────────────────────────────────────────────────────────
 
@@ -92,25 +97,29 @@ function Row({ n, C, expanded, onPress, onLongPress }: {
       delayLongPress={350}
       style={({ pressed }) => [s.row, { backgroundColor: pressed ? C.pressed : "transparent" }]}
       accessibilityRole="button"
-      accessibilityLabel={`${unread ? "New. " : ""}${n.title}. ${n.body}`}
+      accessibilityLabel={`${unread ? "New. " : ""}${meta.label}. ${n.title}. ${n.body}`}
+      accessibilityHint={opens ? "Opens it" : undefined}
     >
-      <View style={[s.avatar, { backgroundColor: unread ? meta.color : meta.color + "26" }]}>
-        <Icon name={meta.icon} size={21} color={unread ? "#FFFFFF" : meta.color} />
+      <View style={[s.tile, { backgroundColor: meta.color + (C.dark ? "33" : "1A") }]}>
+        <Icon name={meta.icon} size={20} color={meta.color} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={[s.title, { color: C.text, fontWeight: unread ? "800" : "500" }]} numberOfLines={1}>{n.title}</Text>
-        <View style={s.status}>
-          {/* Snapchat's mark: filled while new, an outline once opened. */}
-          <View style={[s.mark, unread ? { backgroundColor: meta.color } : { borderWidth: 1.5, borderColor: meta.color }]} />
-          <Text style={[s.statusText, { color: unread ? meta.color : C.sub, fontWeight: unread ? "800" : "600" }]} numberOfLines={1}>
-            {statusLine(kind, unread, n.created_at)}
-          </Text>
+        <View style={s.head}>
+          <Text style={[s.title, { color: C.text, fontWeight: unread ? "700" : "500" }]} numberOfLines={1}>{n.title}</Text>
+          <Text style={[s.time, { color: unread ? ORANGE : C.sub, fontWeight: unread ? "700" : "500" }]}>{ago(n.created_at)}</Text>
         </View>
         {n.body ? (
           <Text style={[s.body, { color: C.sub }]} numberOfLines={expanded ? undefined : 2}>{n.body}</Text>
         ) : null}
+        {opens ? (
+          <View style={s.openRow}>
+            <Text style={[s.openText, { color: meta.color }]}>Open</Text>
+            <Icon name="chevron-forward" size={13} color={meta.color} />
+          </View>
+        ) : null}
       </View>
-      {opens ? <Icon name="chevron-forward" size={16} color={C.sub} style={{ marginTop: 14 }} /> : null}
+      {/* New: a dot, like a message waiting. */}
+      <View style={[s.dot, { backgroundColor: unread ? ORANGE : "transparent" }]} />
     </Pressable>
   );
 }
@@ -248,23 +257,17 @@ export default function NotificationInbox() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
             {(["all", ...kindsPresent] as Filter[]).map((f) => {
               const on = f === filter;
-              const color = f === "all" ? ORANGE : KIND_META[f].color;
               const count = unreadBy[f] ?? 0;
               return (
                 <PressableScale
                   key={f}
                   onPress={() => { Haptics.selectionAsync(); setFilter(f); }}
-                  style={[s.chip, { backgroundColor: on ? color : C.chip }]}
+                  style={[s.chip, on ? { backgroundColor: C.text, borderColor: C.text } : { backgroundColor: "transparent", borderColor: C.line }]}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: on }}
                 >
-                  {f !== "all" ? <Icon name={KIND_META[f].icon} size={13} color={on ? "#FFFFFF" : color} /> : null}
-                  <Text style={[s.chipText, { color: on ? "#FFFFFF" : C.text }]}>{f === "all" ? "All" : KIND_META[f].label}</Text>
-                  {count > 0 ? (
-                    <View style={[s.chipCount, { backgroundColor: on ? "rgba(255,255,255,0.28)" : color }]}>
-                      <Text style={s.chipCountText}>{count}</Text>
-                    </View>
-                  ) : null}
+                  <Text style={[s.chipText, { color: on ? C.bg : C.text }]}>{f === "all" ? "All" : KIND_META[f].label}</Text>
+                  {count > 0 ? <Text style={[s.chipCount, { color: on ? C.bg : ORANGE }]}>{count}</Text> : null}
                 </PressableScale>
               );
             })}
@@ -312,19 +315,14 @@ function Empty({ C, filter, onSettings }: { C: Palette; filter: Filter; onSettin
   const meta = filter === "all" ? null : KIND_META[filter];
   return (
     <View style={s.empty}>
-      <View style={s.emptyStack}>
-        {KIND_ORDER.map((k, i) => (
-          <View key={k} style={[s.emptyDot, { backgroundColor: KIND_META[k].color, left: i * 30, borderColor: C.bg }]}>
-            <Icon name={KIND_META[k].icon} size={20} color="#FFFFFF" />
-          </View>
-        ))}
+      <View style={[s.emptyTile, { backgroundColor: C.chip }]}>
+        <Icon name={meta?.icon ?? "notifications-outline"} size={26} color={meta?.color ?? C.sub} />
       </View>
-      <Text style={[s.emptyTitle, { color: C.text }]}>{meta ? `No ${meta.label.toLowerCase()} yet` : "Nothing new"}</Text>
+      <Text style={[s.emptyTitle, { color: C.text }]}>{meta ? `No ${meta.label.toLowerCase()} yet` : "You're all caught up"}</Text>
       <Text style={[s.emptySub, { color: C.sub }]}>
-        Trip updates, service alerts on your lines, points and news from Navigo land here.
+        Trip updates, alerts on your roads, your points and news from Navigo show up here.
       </Text>
-      <PressableScale onPress={onSettings} style={[s.emptyBtn, { backgroundColor: C.chip }]} accessibilityRole="button">
-        <Icon name="options-outline" size={16} color={C.text} />
+      <PressableScale onPress={onSettings} style={[s.emptyBtn, { borderColor: C.line }]} accessibilityRole="button">
         <Text style={[s.emptyBtnText, { color: C.text }]}>Choose what you get</Text>
       </PressableScale>
     </View>
@@ -335,29 +333,29 @@ const s = StyleSheet.create({
   root: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
 
-  chips: { gap: 8, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6 },
-  chip: { flexDirection: "row", alignItems: "center", gap: 6, height: 34, paddingHorizontal: 13, borderRadius: 17 },
-  chipText: { fontSize: 13.5, fontWeight: "700" },
-  chipCount: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, alignItems: "center", justifyContent: "center" },
-  chipCountText: { color: "#FFFFFF", fontSize: 11, fontWeight: "900" },
+  chips: { gap: 8, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 },
+  chip: { flexDirection: "row", alignItems: "center", gap: 6, height: 32, paddingHorizontal: 13, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },
+  chipText: { fontSize: 13.5, fontWeight: "600" },
+  chipCount: { fontSize: 12.5, fontWeight: "800" },
   markAll: { flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "flex-start", paddingHorizontal: 16, paddingVertical: 6 },
-  markAllText: { color: ORANGE, fontSize: 13, fontWeight: "700" },
+  markAllText: { color: ORANGE, fontSize: 13, fontWeight: "600" },
 
-  section: { fontSize: 13, fontWeight: "800", paddingHorizontal: 16, paddingTop: 16, paddingBottom: 4 },
-  row: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingHorizontal: 16, paddingVertical: 11 },
-  avatar: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center" },
-  title: { fontSize: 15.5 },
-  status: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 },
-  mark: { width: 10, height: 10, borderRadius: 2.5 },
-  statusText: { fontSize: 12.5, flexShrink: 1 },
-  body: { fontSize: 13.5, lineHeight: 19, marginTop: 4 },
-  sep: { height: StyleSheet.hairlineWidth, marginLeft: 74 },
+  section: { fontSize: 13, fontWeight: "600", paddingHorizontal: 16, paddingTop: 18, paddingBottom: 4 },
+  row: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingLeft: 16, paddingRight: 12, paddingVertical: 12 },
+  tile: { width: 42, height: 42, borderRadius: 13, alignItems: "center", justifyContent: "center" },
+  head: { flexDirection: "row", alignItems: "baseline", gap: 8 },
+  title: { flex: 1, fontSize: 15.5, letterSpacing: -0.1 },
+  time: { fontSize: 12.5 },
+  body: { fontSize: 14, lineHeight: 19.5, marginTop: 3 },
+  openRow: { flexDirection: "row", alignItems: "center", gap: 2, marginTop: 6 },
+  openText: { fontSize: 13, fontWeight: "700" },
+  dot: { width: 8, height: 8, borderRadius: 4, marginTop: 7 },
+  sep: { height: StyleSheet.hairlineWidth, marginLeft: 70 },
 
-  empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 36, paddingBottom: 60, gap: 10 },
-  emptyStack: { width: 46 + 3 * 30, height: 46, marginBottom: 8 },
-  emptyDot: { position: "absolute", top: 0, width: 46, height: 46, borderRadius: 23, borderWidth: 3, alignItems: "center", justifyContent: "center" },
-  emptyTitle: { fontSize: 19, fontWeight: "800" },
+  empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 40, paddingBottom: 60, gap: 8 },
+  emptyTile: { width: 60, height: 60, borderRadius: 18, alignItems: "center", justifyContent: "center", marginBottom: 8 },
+  emptyTitle: { fontSize: 18, fontWeight: "700" },
   emptySub: { fontSize: 14, textAlign: "center", lineHeight: 20 },
-  emptyBtn: { flexDirection: "row", alignItems: "center", gap: 8, height: 42, paddingHorizontal: 16, borderRadius: 21, marginTop: 8 },
-  emptyBtnText: { fontSize: 14, fontWeight: "700" },
+  emptyBtn: { height: 40, paddingHorizontal: 16, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center", marginTop: 10 },
+  emptyBtnText: { fontSize: 14, fontWeight: "600" },
 });
