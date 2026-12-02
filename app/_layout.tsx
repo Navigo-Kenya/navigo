@@ -15,6 +15,8 @@ import { refreshUnreadCount, registerIfAllowed, setupNotificationTapHandler } fr
 import { useAuthStore } from "@/store/authStore";
 import api from "@/services/apiClient";
 import { syncQuickActions } from "@/services/quickActions";
+import { maybeAskForReview, noteAppOpen } from "@/services/storeReview";
+import { useJourneyStore } from "@/store/journeyStore";
 import { useSavedStore } from "@/store/savedStore";
 import { RewardToast } from "@/components/contribution/RewardToast";
 import { InAppBanner } from "@/components/notifications/InAppBanner";
@@ -66,6 +68,18 @@ function RootLayout() {
     })();
   }, []);
 
+  // Now and then, a quiet moment after opening the app is a moment to ask for a
+  // store review (services/storeReview decides; never during a journey).
+  useEffect(() => {
+    noteAppOpen().catch(() => {});
+    const t = setTimeout(() => {
+      if (AppState.currentState === "active" && useJourneyStore.getState().tripStatus === "IDLE") {
+        maybeAskForReview("app_open").catch(() => {});
+      }
+    }, 25_000);
+    return () => clearTimeout(t);
+  }, []);
+
   useEffect(() => {
     const unsub = NetInfo.addEventListener((state) => {
       setOnline(state.isConnected ?? true);
@@ -102,6 +116,8 @@ function RootLayout() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="route" options={{ animation: "slide_from_bottom", headerShown: false }} />
           <Stack.Screen name="journey" options={{ headerShown: false }} />
+          {/* "You've arrived": leaving goes through its own close (no swipe). */}
+          <Stack.Screen name="journey-complete" options={{ animation: "slide_from_bottom", gestureEnabled: false }} />
           <Stack.Screen name="(account)" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="kwame" options={{ animation: "slide_from_bottom", gestureEnabled: true }} />
           <Stack.Screen name="kwame-settings" options={{ animation: "slide_from_right", headerShown: false }} />

@@ -24,6 +24,8 @@ interface JourneyState {
     route: Route;
   } | null;
   tripStatus: TripStatus;
+  /** When the trip first got going (IN_TRANSIT), for "door to door in 34 min" on arrival. */
+  startedAt: number | null;
   setJourney: (
     fromLoc: UnifiedLocation,
     toLoc: UnifiedLocation,
@@ -38,10 +40,12 @@ interface JourneyState {
 export const useJourneyStore = create<JourneyState>((set, get) => ({
   activeJourney: null,
   tripStatus: "IDLE",
+  startedAt: null,
   setJourney: (fromLoc, toLoc, route) =>
     set({
       activeJourney: { fromLoc, toLoc, route },
       tripStatus: "WAITING_FOR_BUS",
+      startedAt: null,
     }),
   updateRoute: (route) => {
     const j = get().activeJourney;
@@ -51,6 +55,9 @@ export const useJourneyStore = create<JourneyState>((set, get) => ({
     if (j.route?.summary === route.summary && j.route?.total_distance === route.total_distance) return;
     set({ activeJourney: { ...j, route } });
   },
-  setTripStatus: (status) => set({ tripStatus: status }),
-  clearJourney: () => set({ activeJourney: null, tripStatus: "IDLE" }),
+  setTripStatus: (status) =>
+    set(status === "IN_TRANSIT" && get().startedAt === null
+      ? { tripStatus: status, startedAt: Date.now() }
+      : { tripStatus: status }),
+  clearJourney: () => set({ activeJourney: null, tripStatus: "IDLE", startedAt: null }),
 }));

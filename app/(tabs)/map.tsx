@@ -30,8 +30,6 @@ import MapFloatingUI             from "@/components/app/MapFloatingUI";
 import NearestStopsSheet         from "@/components/app/NearestStopsSheet";
 import ReportDetailCard          from "@/components/app/ReportDetailCard";
 import ReportSheet               from "@/components/app/ReportSheet";
-import RateAppSheet              from "@/components/app/RateAppSheet";
-import PostJourneySheet          from "@/components/app/PostJourneySheet";
 import BusDetailsSheet           from "@/components/app/BusDetailsSheet";
 import RouteStepsList            from "@/components/app/RouteStepsList";
 import StopDetailsSheet          from "@/components/app/StopDetailsSheet";
@@ -49,7 +47,8 @@ import { computeFit }            from "@/utils/cameraFit";
 import ARWalkView                from "@/components/ar/ARWalkView";
 
 import { useNavigation }       from "@/hooks/useNavigation";
-import { useRatePrompt }       from "@/hooks/useRatePrompt";
+import { usePostJourneyStore } from "@/store/postJourneyStore";
+import { summarizeJourney }    from "@/utils/journeySummary";
 import { useMapCamera }        from "@/hooks/useMapCamera";
 import { useRouteOverlay }     from "@/hooks/useRouteOverlay";
 import { useHeadingTracker }   from "@/hooks/useHeadingTracker";
@@ -194,16 +193,8 @@ export default function MapScreen() {
   const BG = dark ? "#0F0F0F" : "#F6F7F8";
 
   const { location: me, navState, locationPermissionDenied, openLocationSettings, gpsLost, wrongDirection, startNavigation, stopNavigation, pauseNavigation, resumeNavigation, isIndoor, canBoardTransit, boardTransit, turn, headingAway, phase, phaseNotice, undoPhase, canAlight, alightTransit, startRide, hazard, voteHazard, toast } = useNavigation();
-  const { visible: rateVisible, onJourneyComplete, onRate, onLater } = useRatePrompt();
-  const [showPostJourney, setShowPostJourney] = useState(false);
-  // Snapshot of the finished journey — PostJourneySheet must not read
-  // activeJourney (it's cleared before the sheet opens; reading it live was
-  // the arrival-time crash).
-  const [postJourneyData, setPostJourneyData] = useState<{
-    toName?: string;
-    summary?: string;
-    fare: { amount: number; currency: string } | null;
-  } | null>(null);
+  // One "You've arrived" screen per arrival, even if the arrival effect runs twice.
+  const arrivalShownRef = useRef<string | null>(null);
 
   const [corridorData, setCorridorData] = useState<RouteCorridorResponse | null>(null);
   const [corridorLoading, setCorridorLoading] = useState(false);
@@ -1020,26 +1011,26 @@ export default function MapScreen() {
   }, [stopNavigation, clearJourney, cancelFlyThrough]);
 
   // ── ARRIVAL SEQUENCE ──
-  // 1. Snapshot the journey (the post-journey sheet must never read the live
-  //    store — it gets cleared underneath it, which crashed the app).
-  // 2. End the journey: close JourneyDetailsSheet, drop nav camera.
-  // 3. Only then present PostJourneySheet; the rate prompt waits for its dismissal.
+  // 1. Snapshot the journey (utils/journeySummary): the "You've arrived" screen
+  //    must never read the live store, which is cleared underneath it.
+  // 2. End the journey: close JourneyDetailsSheet, drop the nav camera.
+  // 3. Then open the screen (app/journey-complete). It asks for a store review,
+  //    now and then, once it closes.
   useEffect(() => {
     if (tripStatus !== "ARRIVED") return;
 
-    const j    = useJourneyStore.getState().activeJourney;
-    const segs = (j?.route?.segments ?? []) as any[];
-    const fare = segs.find((s) => s.mode !== "WALK" && s.fare)?.fare;
-    setPostJourneyData({
-      toName:  j?.toLoc?.name,
-      summary: j?.route?.summary,
-      fare:    fare ? { amount: fare.amount, currency: fare.currency } : null,
-    });
+    const { activeJourney: j, startedAt } = useJourneyStore.getState();
+    const finished = summarizeJourney(j, startedAt);
+    if (finished) usePostJourneyStore.getState().setFinished(finished);
 
     const tEnd  = setTimeout(() => { handleClearJourney(); }, 600);
-    const tPost = setTimeout(() => setShowPostJourney(true), 1200);
+    const tPost = setTimeout(() => {
+      if (!finished || arrivalShownRef.current === finished.key) return;
+      arrivalShownRef.current = finished.key;
+      router.push("/journey-complete");
+    }, 1200);
     return () => { clearTimeout(tEnd); clearTimeout(tPost); };
-  }, [tripStatus, handleClearJourney]);
+  }, [tripStatus, handleClearJourney, router]);
 
   const handleSelectStop = useCallback((s: Stop) => {
     stopNavigation();
@@ -2067,7 +2058,6 @@ export default function MapScreen() {
         />
       )}
 
-      {rateVisible && <RateAppSheet onRate={onRate} onLater={onLater} />}
 
       <ARWalkView
         visible={arOpen}
@@ -2079,18 +2069,6 @@ export default function MapScreen() {
         targetName={walkDestination ?? activeJourney?.toLoc?.name ?? null}
         instruction={navTurn?.instruction ?? nextPreview}
         distanceM={navTurn?.distanceM ?? navState?.distanceToNextStepM ?? null}
-      />
-
-      <PostJourneySheet
-        visible={showPostJourney}
-        onDismiss={() => {
-          setShowPostJourney(false);
-          setPostJourneyData(null);
-          onJourneyComplete(); // rate prompt only after this sheet is gone
-        }}
-        toName={postJourneyData?.toName}
-        journeyRoute={postJourneyData?.summary}
-        estimatedFare={postJourneyData?.fare ?? null}
       />
 
       <BusDetailsSheet
