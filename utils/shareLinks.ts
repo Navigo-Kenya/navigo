@@ -13,7 +13,8 @@
 import { Share } from "react-native";
 import api from "@/services/apiClient";
 
-export const SHARE_SITE = process.env.EXPO_PUBLIC_SHARE_URL ?? "https://navigo.co.ke";
+import { SHARE_SITE } from "./appPath";
+export { SHARE_SITE };
 
 export interface SharePoint {
   name: string;
@@ -74,3 +75,7 @@ export async function placeLink(p: SharePoint & { id?: string | null; address?: 
 export async function shareLink(line: string, url: string): Promise<void> {
   await Share.share({ message: `${line}\n${url}` }).catch(() => {});
 }
+
+
+// Where a link goes in the app (kept import-free for notifications): utils/appPath.
+export { appPathOf } from "./appPath";

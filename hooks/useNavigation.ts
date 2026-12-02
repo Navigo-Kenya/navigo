@@ -13,7 +13,7 @@ import { NavMetrics } from "@/services/navMetrics";
 import { armAlightGeofence, disarmAlightGeofence, type AlightRegion } from "@/services/alightGeofence";
 import { requestBackgroundPermission, startBackgroundTracking, stopBackgroundTracking } from "@/services/backgroundLocation";
 import { navSession } from "@/store/navSessionStore";
-import { clearTripAlert, setTripActive, showTripAlert } from "@/services/notifications";
+import { askForNotifications, clearTripAlert, setTripActive, showTripAlert } from "@/services/notifications";
 import { ActivityService } from "@/services/activity";
 import { HapticGate, P, alightCue, alightText, arrivalText, sideOfWay, type AlightCue } from "@/services/navAlerts";
 import {
@@ -1353,6 +1353,8 @@ const handleLocationUpdate = useCallback((loc: Location.LocationObject) => {
     if (tripStatus === "IN_TRANSIT") {
       const dest = useJourneyStore.getState().activeJourney?.toLoc?.name ?? "your destination";
       LiveActivity.start(dest).catch(() => {});
+      // The moment notifications make the case: being told when to get off.
+      askForNotifications("trip").catch(() => {});
     } else if (tripStatus === "PAUSED") {
       LiveActivity.update({ instruction: "Trip paused", force: true }).catch(() => {});
     } else {

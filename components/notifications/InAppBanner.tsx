@@ -1,8 +1,8 @@
 // components/notifications/InAppBanner.tsx
 //
-// A notification that arrives while the app is open, Snapchat's way: a
-// small rounded card drops from the top, with a coloured circle for its
-// kind, the title and a line of text. Swipe it up to dismiss, tap it to
+// A notification that arrives while the app is open: a card drops from the
+// top, with a tinted tile for its kind, "Kind · now", the title and two
+// lines of text. Swipe it up to dismiss, tap it to
 // open what it's about; it leaves on its own after a few seconds (not
 // while a finger is on it). Several waiting at once become one card,
 // "3 new notifications", which opens the inbox. Mounted once in
@@ -98,7 +98,7 @@ export function InAppBanner() {
     card: dark ? "#1C1C1E" : "#FFFFFF",
     text: dark ? "#F4F4F5" : "#111827",
     sub: dark ? "#A1A1AA" : "#6B7280",
-    grab: dark ? "#3F3F46" : "#E5E7EB",
+    line: dark ? "rgba(255,255,255,0.08)" : "rgba(17,24,39,0.06)",
   };
 
   const open = () => {
@@ -116,7 +116,7 @@ export function InAppBanner() {
         onPress={open}
         onPressIn={stopTimer}
         onPressOut={() => { if (!leaving.current) startTimer(); }}
-        style={({ pressed }) => [s.card, { backgroundColor: C.card, transform: [{ scale: pressed ? 0.98 : 1 }] }]}
+        style={({ pressed }) => [s.card, { backgroundColor: C.card, borderColor: C.line, transform: [{ scale: pressed ? 0.985 : 1 }] }]}
         accessibilityRole="button"
         accessibilityLiveRegion="polite"
         accessibilityLabel={
@@ -126,26 +126,23 @@ export function InAppBanner() {
       >
         {view.mode === "one" ? (
           <>
-            <View style={[s.avatar, { backgroundColor: KIND_META[view.item.kind].color }]}>
-              <Icon name={KIND_META[view.item.kind].icon} size={20} color="#FFFFFF" />
+            <View style={[s.tile, { backgroundColor: KIND_META[view.item.kind].color + (dark ? "33" : "1A") }]}>
+              <Icon name={KIND_META[view.item.kind].icon} size={19} color={KIND_META[view.item.kind].color} />
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <View style={s.top}>
-                <Text style={[s.kind, { color: KIND_META[view.item.kind].color }]} numberOfLines={1}>
-                  {KIND_META[view.item.kind].label.toUpperCase()}
-                </Text>
-                <Text style={[s.when, { color: C.sub }]}>now</Text>
-              </View>
+              <Text style={[s.kind, { color: C.sub }]} numberOfLines={1}>{KIND_META[view.item.kind].label} · now</Text>
               <Text style={[s.title, { color: C.text }]} numberOfLines={1}>{view.item.title}</Text>
               {view.item.body ? <Text style={[s.body, { color: C.sub }]} numberOfLines={2}>{view.item.body}</Text> : null}
             </View>
+            {view.item.screen ? <Icon name="chevron-forward" size={15} color={C.sub} /> : null}
           </>
         ) : (
           <>
-            <View style={[s.stack, { width: 42 + (view.kinds.length - 1) * 14 }]}>
+            <View style={[s.stack, { width: 40 + (view.kinds.length - 1) * 12 }]}>
               {view.kinds.map((k, i) => (
-                <View key={k} style={[s.avatar, s.stacked, { left: i * 14, backgroundColor: KIND_META[k].color, borderColor: C.card }]}>
-                  <Icon name={KIND_META[k].icon} size={18} color="#FFFFFF" />
+                <View key={k} style={[s.tile, s.stacked, { left: i * 12, backgroundColor: dark ? "#2C2C2E" : "#FFFFFF", borderColor: C.card }]}>
+                  <View style={[StyleSheet.absoluteFill, { borderRadius: 12, backgroundColor: KIND_META[k].color + (dark ? "33" : "1A") }]} />
+                  <Icon name={KIND_META[k].icon} size={17} color={KIND_META[k].color} />
                 </View>
               ))}
             </View>
@@ -158,7 +155,6 @@ export function InAppBanner() {
             <Icon name="chevron-forward" size={16} color={C.sub} />
           </>
         )}
-        <View style={[s.grab, { backgroundColor: C.grab }]} />
       </Pressable>
     </Animated.View>
   );
@@ -170,23 +166,19 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    paddingLeft: 12,
-    paddingRight: 14,
-    paddingTop: 12,
-    paddingBottom: 16,
-    borderRadius: 24,
+    paddingHorizontal: 13,
+    paddingVertical: 12,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
     shadowColor: "#000",
-    shadowOpacity: 0.18,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.12,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 6 },
   },
-  avatar: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
-  stack: { height: 42 },
+  tile: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  stack: { height: 40 },
   stacked: { position: "absolute", top: 0, borderWidth: 2 },
-  top: { flexDirection: "row", alignItems: "center", gap: 6 },
-  kind: { flex: 1, fontSize: 10.5, fontWeight: "900", letterSpacing: 0.7 },
-  when: { fontSize: 11.5, fontWeight: "600" },
-  title: { fontSize: 15, fontWeight: "800", marginTop: 1 },
-  body: { fontSize: 13, lineHeight: 18, marginTop: 1 },
-  grab: { position: "absolute", bottom: 6, alignSelf: "center", left: "50%", marginLeft: -16, width: 32, height: 4, borderRadius: 2 },
+  kind: { fontSize: 12, fontWeight: "600" },
+  title: { fontSize: 15, fontWeight: "700", marginTop: 1, letterSpacing: -0.1 },
+  body: { fontSize: 13.5, lineHeight: 18.5, marginTop: 1 },
 });
