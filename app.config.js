@@ -24,6 +24,8 @@ module.exports = {
     ios: {
       usesAppleSignIn: true,
       bundleIdentifier: "com.navigo.ke",
+      // expo-store-review falls back to these when the native dialog isn't available.
+      appStoreUrl: "https://apps.apple.com/app/id6778482373",
       appleTeamId: "R7YXJ7XRCN",
       associatedDomains: [
         "applinks:navigo.co.ke"
@@ -50,6 +52,7 @@ module.exports = {
 
     android: {
       package: "com.navigo.ke",
+      playStoreUrl: "https://play.google.com/store/apps/details?id=com.navigo.ke",
       googleServicesFile: "./google-services.json",
       intentFilters: [
         {
