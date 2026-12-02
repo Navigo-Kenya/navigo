@@ -76,12 +76,19 @@ public class NavigoLiveActivityModule: Module {
 
     @available(iOS 16.1, *)
     private static func buildState(from dict: [String: Any]) -> NavigoActivityAttributes.ContentState {
-        NavigoActivityAttributes.ContentState(
-            instruction:          dict["instruction"] as? String ?? "",
-            remainingDistanceText: dict["remainingDistanceText"] as? String ?? "",
-            eta:                  dict["eta"] as? String ?? "",
-            progress:             dict["progress"] as? Double ?? 0,
-            isPaused:             dict["isPaused"] as? Bool ?? false
+        let epoch = (dict["etaEpoch"] as? Double) ?? Double(dict["etaEpoch"] as? Int ?? 0)
+        return NavigoActivityAttributes.ContentState(
+            phase:       dict["phase"] as? String ?? "walk",
+            title:       dict["title"] as? String ?? "",
+            subtitle:    dict["subtitle"] as? String ?? "",
+            lineName:    dict["lineName"] as? String ?? "",
+            lineColor:   dict["lineColor"] as? String ?? "#FF6F00",
+            modeSymbol:  dict["modeSymbol"] as? String ?? "location.fill",
+            eta:         epoch > 0 ? Date(timeIntervalSince1970: epoch) : nil,
+            minutesLeft: (dict["minutesLeft"] as? Int) ?? Int(dict["minutesLeft"] as? Double ?? -1),
+            stopsLeft:   (dict["stopsLeft"] as? Int) ?? Int(dict["stopsLeft"] as? Double ?? -1),
+            progress:    dict["progress"] as? Double ?? 0,
+            isPaused:    dict["isPaused"] as? Bool ?? false
         )
     }
 }
