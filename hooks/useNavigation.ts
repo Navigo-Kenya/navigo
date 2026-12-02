@@ -5,7 +5,7 @@ import { NavVoice, VoiceGuide } from "@/services/voiceGuide";
 import { useJourneyStore } from "@/store/journeyStore";
 import { usePrefsStore } from "@/store/prefsStore";
 import { Coords } from "@/utils/mapHelpers";
-import { LiveActivity } from "@/services/liveActivity";
+import { activityContent, LiveActivity, type ActivityContent } from "@/services/liveActivity";
 import { useNavStateStore } from "@/store/navStateStore";
 import { useNetworkStore } from "@/store/networkStore";
 import { TraceRecorder } from "@/services/traceRecorder";
@@ -265,6 +265,8 @@ export function useNavigation() {
   const phaseRef = useRef(new PhaseTracker());
   const phaseLegRef = useRef(-1);
   const phaseValueRef = useRef<NavPhase>("walk");
+  /** The engine's latest answer, for the lock screen's journey (Live Activity). */
+  const lastResultRef = useRef<EngineResult | null>(null);
   const lastPhaseEventRef = useRef<PhaseEvent | null>(null);
   /** Progress before an automatic "got off", to put back on undo. */
   const alightUndoRef = useRef<{ hwm: number; leg: number } | null>(null);
@@ -482,11 +484,40 @@ export function useNavigation() {
     armAlightGeofence(regions).catch(() => {});
   }, []);
 
+  /**
+   * The journey on the lock screen (Live Activity on iOS, an ongoing notification
+   * on Android): built from the moment (phase, leg, stops left, arrival) by
+   * services/liveActivity (activityContent). `force` shows it now; otherwise it
+   * shows when what to do has changed, or every 15 s.
+   */
+  const activityNow = useCallback((): ActivityContent => {
+    const journey = useJourneyStore.getState().activeJourney;
+    const status = useJourneyStore.getState().tripStatus;
+    const r = lastResultRef.current;
+    return activityContent({
+      phase: phaseValueRef.current,
+      paused: status === "PAUSED",
+      arrived: status === "ARRIVED" || r?.status === "arrived",
+      destination: journey?.toLoc?.name ?? "your destination",
+      segments: (journey?.route?.segments ?? []) as any,
+      leg: r?.stepIndex ?? 0,
+      stopsRemaining: r?.stopsRemaining ?? null,
+      currentStopName: r?.currentStopName ?? null,
+      eta: r?.eta ?? null,
+      remainingDistanceM: r?.remainingDistanceM ?? null,
+      totalDistanceM: engineRef.current?.totalDistM ?? null,
+    });
+  }, []);
+  const pushActivity = useCallback((force = false) => {
+    LiveActivity.update(activityNow(), force).catch(() => {});
+  }, [activityNow]);
+
   const syncPhase = useCallback((p: NavPhase) => {
     if (phaseValueRef.current === p) return;
     phaseValueRef.current = p;
     setPhase(p);
-  }, []);
+    pushActivity(true);
+  }, [pushActivity]);
 
   /** What a phase change does: move the engine on if needed, say it, show it (with Undo). */
   const applyPhaseEvent = useCallback((ev: PhaseEvent, leg: number) => {
@@ -527,7 +558,7 @@ export function useNavigation() {
         notice(`On board ${line}`);
         say(`On board ${line}. I'll tell you when to get off.`);
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-        LiveActivity.update({ instruction: `Riding ${line}`, force: true }).catch(() => {});
+        pushActivity(true);
         break;
       }
       case "alighted": {
@@ -557,7 +588,7 @@ export function useNavigation() {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
         break;
     }
-  }, [armGeofenceForLeg]);
+  }, [armGeofenceForLeg, pushActivity]);
 
 const handleLocationUpdate = useCallback((loc: Location.LocationObject) => {
     if (!mountedRef.current) return;
@@ -978,15 +1009,11 @@ const handleLocationUpdate = useCallback((loc: Location.LocationObject) => {
       }
 
       stepIndexRef.current = result.stepIndex;
+      lastResultRef.current = result;
       setNavState(result);
       if (result.status === "arrived") useJourneyStore.getState().setTripStatus("ARRIVED");
 
-      LiveActivity.update({
-        instruction:        engineRef.current.steps[result.stepIndex]?.instruction,
-        remainingDistanceM: result.remainingDistanceM,
-        eta:                result.eta,
-        force:              stepJustChanged || result.status === "arrived",
-      }).catch(() => {});
+      pushActivity(stepJustChanged || result.status === "arrived");
 
       // Publish a snapshot for out-of-map consumers (Kwame copilot, widgets).
       {
@@ -1213,7 +1240,7 @@ const handleLocationUpdate = useCallback((loc: Location.LocationObject) => {
         }
       }
     }
-  }, [navHints, applyPhaseEvent, syncPhase]);
+  }, [navHints, applyPhaseEvent, syncPhase, pushActivity]);
 
   useEffect(() => {
     const gpsOptions = isNavigating
@@ -1352,15 +1379,23 @@ const handleLocationUpdate = useCallback((loc: Location.LocationObject) => {
   useEffect(() => {
     if (tripStatus === "IN_TRANSIT") {
       const dest = useJourneyStore.getState().activeJourney?.toLoc?.name ?? "your destination";
-      LiveActivity.start(dest).catch(() => {});
+      // Starting (or resuming): the journey goes on the lock screen.
+      LiveActivity.start(dest, activityNow()).catch(() => {});
       // The moment notifications make the case: being told when to get off.
+      // (On Android the journey card is a notification: if they say yes, the
+      // next update, within 15 s, shows it.)
       askForNotifications("trip").catch(() => {});
     } else if (tripStatus === "PAUSED") {
-      LiveActivity.update({ instruction: "Trip paused", force: true }).catch(() => {});
+      pushActivity(true);
+    } else if (tripStatus === "ARRIVED") {
+      // "You've arrived" stays a moment, then goes.
+      pushActivity(true);
+      const t = setTimeout(() => { LiveActivity.stop().catch(() => {}); }, 60_000);
+      return () => clearTimeout(t);
     } else {
       LiveActivity.stop().catch(() => {});
     }
-  }, [tripStatus]);
+  }, [tripStatus, activityNow, pushActivity]);
 
   useEffect(() => {
     const sub = DeviceEventEmitter.addListener("bgLocation", (loc: Location.LocationObject) => {
@@ -1551,7 +1586,7 @@ const handleLocationUpdate = useCallback((loc: Location.LocationObject) => {
     if (usePrefsStore.getState().prefs.navHints !== "off") {
       VoiceGuide.announce(`On board Line ${routeName}. I'll tell you when to alight.`);
     }
-    LiveActivity.update({ instruction: `Riding Line ${routeName}`, force: true }).catch(() => {});
+    pushActivity(true);
 
     // Refresh nav state right away so the UI flips without waiting for a fix.
     if (meSmoothRef.current) {
@@ -1564,7 +1599,7 @@ const handleLocationUpdate = useCallback((loc: Location.LocationObject) => {
       stepIndexRef.current = r.stepIndex;
       setNavState(r);
     }
-  }, [syncPhase]);
+  }, [syncPhase, pushActivity]);
 
   /** "I got off": leave the ride's leg now (GPS stops lag behind the doors). */
   const alightTransit = useCallback(() => {
