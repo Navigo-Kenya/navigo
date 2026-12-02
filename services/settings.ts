@@ -16,6 +16,8 @@ export interface UserSettings {
     route_reports?:   boolean;
     tips:             boolean;
     app_news:         boolean;
+    /** Offers and promotions: off until turned on (marketing needs a yes). */
+    promos?: boolean;
   };
   privacy: {
     two_fa:             boolean;

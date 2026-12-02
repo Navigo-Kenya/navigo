@@ -13,7 +13,7 @@ import { NavMetrics } from "@/services/navMetrics";
 import { armAlightGeofence, disarmAlightGeofence, type AlightRegion } from "@/services/alightGeofence";
 import { requestBackgroundPermission, startBackgroundTracking, stopBackgroundTracking } from "@/services/backgroundLocation";
 import { navSession } from "@/store/navSessionStore";
-import { clearTripAlert, setTripActive, showTripAlert } from "@/services/notifications";
+import { askForNotifications, clearTripAlert, setTripActive, showTripAlert } from "@/services/notifications";
 import { ActivityService } from "@/services/activity";
 import { HapticGate, P, alightCue, alightText, arrivalText, sideOfWay, type AlightCue } from "@/services/navAlerts";
 import {
@@ -1381,6 +1381,10 @@ const handleLocationUpdate = useCallback((loc: Location.LocationObject) => {
       const dest = useJourneyStore.getState().activeJourney?.toLoc?.name ?? "your destination";
       // Starting (or resuming): the journey goes on the lock screen.
       LiveActivity.start(dest, activityNow()).catch(() => {});
+      // The moment notifications make the case: being told when to get off.
+      // (On Android the journey card is a notification: if they say yes, the
+      // next update, within 15 s, shows it.)
+      askForNotifications("trip").catch(() => {});
     } else if (tripStatus === "PAUSED") {
       pushActivity(true);
     } else if (tripStatus === "ARRIVED") {

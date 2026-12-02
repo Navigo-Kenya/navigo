@@ -42,3 +42,17 @@ describe("shared links", () => {
     expect(post.mock.calls[0][1]).toEqual({ kind: "place", payload: { name: "Accident", lat: -1.3, lng: 36.8, category: "Road report" } });
   });
 });
+
+describe("where a notification's link goes in the app", () => {
+  const { appPathOf } = jest.requireActual("../shareLinks") as typeof import("../shareLinks");
+  it("keeps app paths, turns Navigo links into paths, refuses the rest", () => {
+    expect(appPathOf("/route")).toBe("/route");
+    expect(appPathOf("https://navigo.co.ke/l/aB3xK9p")).toBe("/l/aB3xK9p");
+    expect(appPathOf("https://www.navigo.co.ke/s/MGR_NBO")).toBe("/s/MGR_NBO");
+    expect(appPathOf("https://navigo.co.ke/route?tLat=-1.2&tName=X")).toBe("/route?tLat=-1.2&tName=X");
+    expect(appPathOf("https://navigo.co.ke")).toBe("/(tabs)/map");
+    expect(appPathOf("https://evil.example/l/abc")).toBeNull();
+    expect(appPathOf(42)).toBeNull();
+    expect(appPathOf("")).toBeNull();
+  });
+});

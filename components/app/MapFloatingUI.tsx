@@ -47,6 +47,7 @@ import {
   useSheetTop,
 } from "./mapSheetInsets";
 import { Icon } from "@/components/icons/Icon";
+import { useNotificationStore } from "@/store/notificationStore";
 
 const ORANGE = "#FF6F00";
 const WINDOW_H = Dimensions.get("window").height;
@@ -293,6 +294,7 @@ export default function MapFloatingUI({
   //   topEdge  – bottom of the top bar (search + chips, or the nav banner)
   //   sheetTop – top of whichever bottom sheet is open, tracked live
   const sheetTop = useSheetTop();
+  const unreadCount = useNotificationStore((st) => st.unreadCount);
   const [screenH, setScreenH] = useState(WINDOW_H);
   const [topBarBottom, setTopBarBottom] = useState(0);
   const [leftWidgetH, setLeftWidgetH] = useState(62);
@@ -697,6 +699,25 @@ export default function MapFloatingUI({
                 >
                   Search places, buses, stations…
                 </Text>
+                {/* Notifications, one tap from the map: the bell, with what's new on it. */}
+                <PressableScale
+                  hitSlop={8}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    Haptics.selectionAsync();
+                    router.push("/(account)/notification-inbox" as any);
+                  }}
+                  style={styles.bellBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel={unreadCount > 0 ? `Notifications, ${unreadCount} new` : "Notifications"}
+                >
+                  <Icon name={unreadCount > 0 ? "notifications" : "notifications-outline"} size={19} color={textPrimary} />
+                  {unreadCount > 0 ? (
+                    <View style={[styles.bellBadge, { borderColor: cardBg }]}>
+                      <Text style={styles.bellBadgeText}>{unreadCount > 9 ? "9+" : unreadCount}</Text>
+                    </View>
+                  ) : null}
+                </PressableScale>
                 <PressableScale
                   hitSlop={10}
                   onPress={(e) => {
@@ -1098,6 +1119,26 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "500",
   },
+  bellBtn: {
+    width: 32,
+    height: 30,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  bellBadge: {
+    position: "absolute",
+    top: -2,
+    right: -2,
+    minWidth: 17,
+    height: 17,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    borderWidth: 2,
+    backgroundColor: ORANGE,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  bellBadgeText: { color: "#FFFFFF", fontSize: 9.5, fontWeight: "800" },
   kwameMicBtn: {
     width: 30,
     height: 30,
