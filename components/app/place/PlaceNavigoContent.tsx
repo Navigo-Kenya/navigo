@@ -54,8 +54,8 @@ export function PlaceRatings({ navigo, google }: { navigo: NavigoPlace["rating"]
 }
 
 export default function PlaceNavigoContent({
-  type, id, name, content,
-}: { type: PlaceType; id: string; name: string; content: NavigoPlace }) {
+  type, id, name, content, detailsOnly = false,
+}: { type: PlaceType; id: string; name: string; content: NavigoPlace; detailsOnly?: boolean }) {
   const C = palette(useColorScheme() === "dark");
   const router = useRouter();
   const qc = useQueryClient();
@@ -129,7 +129,7 @@ export default function PlaceNavigoContent({
         <TextButton label={allDetails ? "Fewer details" : `All details (${others.reduce((n, x) => n + x.items.length, 0)})`} onPress={() => setAllDetails((v) => !v)} />
       )}
 
-      {priceItems.length > 0 && (
+      {!detailsOnly && priceItems.length > 0 && (
         <View style={s.block}>
           <Text style={[s.blockTitle, { color: C.text }]}>{content.offerings?.label ?? "Prices"}</Text>
           {shownPrices.map((it, i) => (
@@ -148,7 +148,7 @@ export default function PlaceNavigoContent({
         </View>
       )}
 
-      <View style={s.block}>
+      {!detailsOnly && <View style={s.block}>
         <View style={s.reviewHead}>
           <Text style={[s.blockTitle, { color: C.text }]}>Navigo reviews</Text>
           {summary.count > 0 && (
@@ -183,7 +183,7 @@ export default function PlaceNavigoContent({
             <Text style={[s.ctaText, { color: C.text }]}>{uploading ? "Sending…" : "Add a photo"}</Text>
           </PressableScale>
         </View>
-      </View>
+      </View>}
 
       <PlaceReviewSheet
         visible={reviewOpen}
