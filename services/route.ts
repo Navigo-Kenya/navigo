@@ -49,7 +49,21 @@ export interface TrafficSegment {
   coordinates: [number, number][]; // [[lat, lng], ...]
 }
 
+/** A walking-path warning riders reported on this walking leg (API WalkwayService). */
+export interface WalkwayWarning {
+  id: string;
+  /** API type: unsafe, no_sidewalk, dark, flooded, muddy, blocked, construction, broken, stairs. */
+  type: string;
+  label: string;
+  note: string | null;
+  /** Metres from the start of the leg. */
+  along_m: number;
+  confirmations: number;
+}
+
 export interface RouteSegment {
+  /** Walking legs only: path warnings on this leg, in walking order. */
+  walkway_warnings?: WalkwayWarning[];
   mode: "WALK" | "BUS" | "BRT" | "TRAM" | "SUBWAY" | "RAIL" | "FERRY" | "BICYCLE" | "CAR" | "MOTORBIKE";
   route_type?: number | null;
   mode_badge?: string;

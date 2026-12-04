@@ -41,6 +41,7 @@ import { StopTypeBadge, modeIconName } from "@/components/app/StopTypeBadge";
 import { isStreetMode } from "@/utils/streetModes";
 import { BestTimeToLeave } from "@/components/app/BestTimeToLeave";
 import { TRAFFIC_TONE, legTrafficLine, trafficSummary } from "@/utils/traffic";
+import WalkwayWarningsNote from "@/components/app/WalkwayWarningsNote";
 
 const NativeShapeSource = ShapeSource as unknown as React.ComponentType<any>;
 const NativeLineLayer = LineLayer as unknown as React.ComponentType<any>;
@@ -443,6 +444,10 @@ function ProportionalDurationBar({
               <Text style={[s.propWalkText, { color: walkText }]} numberOfLines={1}>
                 {mins}
               </Text>
+              {!!seg.walkway_warnings?.length && (
+                // Riders reported something on this walk (WalkwayWarningsNote says what).
+                <View style={{ position: "absolute", top: 2, right: 3, width: 7, height: 7, borderRadius: 4, backgroundColor: "#F59E0B" }} />
+              )}
             </View>
           );
         }
@@ -836,6 +841,7 @@ export default function MultiModalRoutePlannerScreen() {
           totalDuration={route.total_duration}
           dark={dark}
         />
+        <WalkwayWarningsNote segments={route.segments} dark={dark} />
 
         {transitLegs.length > 0 && (
           <View style={s.timelineList}>

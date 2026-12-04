@@ -29,16 +29,20 @@ const DRAWINGS: Record<string, Part[]> = {
   "government": [{"d":"M3 9.2 12 4.2l9 5Z","k":"shape"},{"d":"M6 11.6v6.4M10 11.6v6.4M14 11.6v6.4M18 11.6v6.4M3.4 20.2h17.2","k":"line"}],
   "grocery": [{"d":"M3.5 9.5h17l-1.7 9a2 2 0 0 1-2 1.6H7.2a2 2 0 0 1-2-1.6Z","k":"shape"},{"d":"M8 9.5 11 4M16 9.5 13 4M9.5 13v3.6M14.5 13v3.6","k":"line"}],
   "hospital": [{"d":"M8.2 3.6h7.6a4.6 4.6 0 0 1 4.6 4.6v7.6a4.6 4.6 0 0 1 -4.6 4.6h-7.6a4.6 4.6 0 0 1 -4.6 -4.6v-7.6a4.6 4.6 0 0 1 4.6 -4.6Z","k":"shape"},{"d":"M12 8v8M8 12h8","k":"line","w":2.4}],
+  "institution": [{"d":"M4.6 20.2v-9.4h14.8v9.4Z","k":"shape"},{"d":"M3.4 20.2h17.2M8 13.6v3.8M12 13.6v3.8M16 13.6v3.8M12 10.8V3.6","k":"line"},{"d":"M12 3.6h5.2l-1.3 1.7 1.3 1.7H12Z","k":"solid","c":"accent"}],
   "lodging": [{"d":"M11 14v-3.6h6.6a3.4 3.4 0 0 1 3.4 3.4v.2Z","k":"shape"},{"d":"M6.3 10.4h1.8a1.1 1.1 0 0 1 1.1 1.1v1a1.1 1.1 0 0 1 -1.1 1.1h-1.8a1.1 1.1 0 0 1 -1.1 -1.1v-1a1.1 1.1 0 0 1 1.1 -1.1Z","k":"shape"},{"d":"M3 6.5v12.5M3 14h18v5","k":"line"}],
   "mall": [{"d":"M5 8.5h14l-1.1 11a2 2 0 0 1-2 1.8H8.1a2 2 0 0 1-2-1.8Z","k":"shape"},{"d":"M9 10.5V7.2a3 3 0 0 1 6 0v3.3","k":"line"}],
   "map-layers": [{"d":"M3.5 16.2 12 20.6l8.5-4.4","k":"line","o":0.4},{"d":"M3.5 12.3 12 16.7l8.5-4.4","k":"line","o":0.72},{"d":"M12 3.4 20.5 8 12 12.6 3.5 8Z","k":"solid","s":true,"c":"accent"},{"d":"M11.6 5.5 7.4 7.8","k":"line","c":"#FFFFFF","w":1.3,"o":0.6}],
   "metro": [{"d":"M6.6 17.6V6.6l5.4 6.6 5.4-6.6v11","k":"line","w":2.3}],
+  "military": [{"d":"M12 3.4 19 6v5.4c0 4.3-2.9 7.6-7 8.9-4.1-1.3-7-4.6-7-8.9V6Z","k":"shape"},{"d":"m12 8.2 1.1 2.3 2.5.3-1.8 1.7.5 2.5L12 13.8l-2.3 1.2.5-2.5-1.8-1.7 2.5-.3Z","k":"line","w":1.5}],
+  "ngo": [{"d":"M12 12.8c-2.7-1.9-4.5-3.5-4.5-5.6a2.35 2.35 0 0 1 4.5-1 2.35 2.35 0 0 1 4.5 1c0 2.1-1.8 3.7-4.5 5.6Z","k":"shape"},{"d":"M3.4 14.8h3.2l3.4 1.4h3.6a1.4 1.4 0 0 1 0 2.8H9.8M13.6 19l5.4-2.2a1.5 1.5 0 0 1 1.6 2.4l-5 3H6.6l-3.2-1.6","k":"line"}],
   "nightlife": [{"d":"M5 4.5h14l-7 7.8Z","k":"shape"},{"d":"M12 12.3v7.2M8.4 20h7.2M15.8 3l1.6-1.2","k":"line"}],
   "park": [{"d":"M12 3.6c3.2 0 5.7 2.5 5.7 5.6a5.6 5.6 0 0 1-5.7 5.5 5.6 5.6 0 0 1-5.7-5.5c0-3.1 2.5-5.6 5.7-5.6Z","k":"shape"},{"d":"M12 14.7v5.7M8.9 20.4h6.2M12 12.3l2.2-2","k":"line"}],
   "parking": [{"d":"M8.2 3.6h7.6a4.6 4.6 0 0 1 4.6 4.6v7.6a4.6 4.6 0 0 1 -4.6 4.6h-7.6a4.6 4.6 0 0 1 -4.6 -4.6v-7.6a4.6 4.6 0 0 1 4.6 -4.6Z","k":"shape"},{"d":"M9.6 17V7.4h3.1a2.9 2.9 0 0 1 0 5.8H9.6","k":"line","w":2.2}],
   "pharmacy": [{"d":"M10.4 4.9a4.6 4.6 0 0 1 6.5 6.5l-6.1 6.1a4.6 4.6 0 0 1-6.5-6.5Z","k":"line"},{"d":"M10.4 4.9a4.6 4.6 0 0 1 6.5 6.5L13.8 14.5 7.3 8Z","k":"solid","fo":0.32},{"d":"m7.4 8.1 6.5 6.5","k":"line"}],
   "rail": [{"d":"M10 3.4h4a3.4 3.4 0 0 1 3.4 3.4v5.8a3.4 3.4 0 0 1 -3.4 3.4h-4a3.4 3.4 0 0 1 -3.4 -3.4v-5.8a3.4 3.4 0 0 1 3.4 -3.4Z","k":"line"},{"d":"M6.6 9.4h10.8M9.2 16.4 7 20.4M14.8 16.4l2.2 4M8.1 18.6h7.8","k":"line"},{"d":"M8.4 12.7a1 1 0 1 0 2 0a1 1 0 1 0 -2 0Z","k":"solid"},{"d":"M13.6 12.7a1 1 0 1 0 2 0a1 1 0 1 0 -2 0Z","k":"solid"}],
   "report": [{"d":"m7.6 14.9 1.5 4.4","k":"line"},{"d":"M3.5 10.3v3.4c0 .6.4 1.1 1 1.1H7l7 4V5.2l-7 4H4.5c-.6 0-1 .5-1 1.1Z","k":"shape"},{"d":"M16.7 9.4a3.7 3.7 0 0 1 0 5.2","k":"line","c":"accent"},{"d":"M19.1 7a7.2 7.2 0 0 1 0 10","k":"line","c":"accent","o":0.55}],
+  "residential": [{"d":"M5.5 20.4V5.2a1.6 1.6 0 0 1 1.6-1.6h9.8a1.6 1.6 0 0 1 1.6 1.6v15.2Z","k":"shape"},{"d":"M3.6 20.4h16.8M9 7.4h1.2M13.8 7.4H15M9 11h1.2M13.8 11H15M9 14.6h1.2M13.8 14.6H15M10.6 20.4v-2.8h2.8v2.8","k":"line"}],
   "restaurant": [{"d":"M16.8 13.5h-3V9.8c0-3 1.2-5.5 3-6.3v17","k":"shape"},{"d":"M5.5 3.5V8a2.5 2.5 0 0 0 5 0V3.5M8 3.5v17","k":"line"}],
   "services": [{"d":"M6.1 7.5h11.8a2.6 2.6 0 0 1 2.6 2.6v6.8a2.6 2.6 0 0 1 -2.6 2.6h-11.8a2.6 2.6 0 0 1 -2.6 -2.6v-6.8a2.6 2.6 0 0 1 2.6 -2.6Z","k":"shape"},{"d":"M9 7.5V6a1.6 1.6 0 0 1 1.6-1.6h2.8A1.6 1.6 0 0 1 15 6v1.5M3.5 12.8h17","k":"line"}],
   "sport": [{"d":"M3.6 12a8.4 8.4 0 1 0 16.8 0a8.4 8.4 0 1 0 -16.8 0Z","k":"shape"},{"d":"M3.6 12h16.8M12 3.6v16.8M5.9 6.1c1.9 1.6 3 3.6 3 5.9s-1.1 4.3-3 5.9M18.1 6.1c-1.9 1.6-3 3.6-3 5.9s1.1 4.3 3 5.9","k":"line"}],
@@ -102,8 +106,8 @@ export function StopTypeGlyph({ category, color = "#FFFFFF", size = 18 }: Partia
 // ─── POI categories (map markers) ────────────────────────────────────────────
 // Keys match the API's config/pois.php categories.
 
-export type PoiCategory = "health" | "fuel" | "lodging" | "mall" | "attraction" | "park" | "entertainment" | "sport" | "food" | "cafe" | "nightlife" | "grocery" | "pharmacy" | "bank" | "education" | "worship" | "government" | "parking" | "shopping" | "services";
-const POI: Record<PoiCategory, string> = {"health":"hospital","fuel":"gas","lodging":"lodging","mall":"mall","attraction":"attraction","park":"park","entertainment":"entertainment","sport":"sport","food":"restaurant","cafe":"cafe","nightlife":"nightlife","grocery":"grocery","pharmacy":"pharmacy","bank":"atm","education":"education","worship":"worship","government":"government","parking":"parking","shopping":"store","services":"services"};
+export type PoiCategory = "health" | "fuel" | "lodging" | "mall" | "attraction" | "park" | "entertainment" | "sport" | "food" | "cafe" | "nightlife" | "grocery" | "pharmacy" | "bank" | "education" | "worship" | "government" | "institution" | "ngo" | "military" | "residential" | "parking" | "shopping" | "services";
+const POI: Record<PoiCategory, string> = {"health":"hospital","fuel":"gas","lodging":"lodging","mall":"mall","attraction":"attraction","park":"park","entertainment":"entertainment","sport":"sport","food":"restaurant","cafe":"cafe","nightlife":"nightlife","grocery":"grocery","pharmacy":"pharmacy","bank":"atm","education":"education","worship":"worship","government":"government","institution":"institution","ngo":"ngo","military":"military","residential":"residential","parking":"parking","shopping":"store","services":"services"};
 
 /** Glyph for a POI category. White on a coloured badge by default. */
 export function PoiCategoryGlyph({ category, color = "#FFFFFF", size = 16 }: Partial<IconProps> & { category: string }) {

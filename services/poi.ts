@@ -5,6 +5,7 @@
 // Google content isn't stored on the device: React Query keeps it briefly.
 import { useQuery } from "@tanstack/react-query";
 import { BASE_URL, fetchApi } from "@/services/apiClient";
+import type { NavigoPlace } from "@/services/places";
 
 export interface PoiGooglePhoto {
   name: string;
@@ -50,7 +51,11 @@ export interface PoiDetails {
   phone: string | null;
   website: string | null;
   brand: string | null;
+  /** The kind inside the category ("university", "airbase"), when set in the console. */
+  kind?: string | null;
   google: PoiGoogleDetails | null;
+  /** Navigo's own content: details by kind, prices, our photos mixed with Google's, our reviews. */
+  navigo?: NavigoPlace;
 }
 
 export async function fetchPoiDetails(id: string): Promise<PoiDetails> {

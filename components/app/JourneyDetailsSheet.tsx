@@ -22,6 +22,7 @@ import { Icon } from "@/components/icons/Icon";
 import { modeIconName } from "@/components/app/StopTypeBadge";
 import { isStreetMode } from "@/utils/streetModes";
 import { journeyLink, shareLink } from "@/utils/shareLinks";
+import WalkwayWarningsNote from "./WalkwayWarningsNote";
 
 const STREET_MODE_LABEL: Record<string, string> = {
   WALK: "Walk",
@@ -408,6 +409,7 @@ export default function JourneyDetailsSheet({
             )}
           </View>
         )}
+        <WalkwayWarningsNote segments={segs} dark={dark} max={3} />
 
         <View style={s.actionBar}>
           <Pressable
