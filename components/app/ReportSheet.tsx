@@ -4,7 +4,8 @@
 // icons, then send it from the sticky footer. Draggable (MapSheet), so the
 // floating map controls ride above it and the tab bar steps aside.
 import { ReportCategory, ReportService } from "@/services/report";
-import { REPORT_TYPES, REPORT_TYPE_ORDER } from "@/components/icons/reportIcons";
+import { REPORT_TYPES, REPORT_TYPE_ORDER, WALKWAY_REPORT_TYPES, WALKWAY_REPORT_TYPE_ORDER } from "@/components/icons/reportIcons";
+import { reportWalkway } from "@/services/places";
 import { ReportTypeIcon } from "@/components/icons/ReportTypeIcon";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { useAuthStore } from "@/store/authStore";
@@ -30,7 +31,9 @@ import { Icon } from "@/components/icons/Icon";
 const { height: SH } = Dimensions.get("window");
 const ORANGE = "#FF6F00";
 
-const CATS = REPORT_TYPE_ORDER.map((id) => ({ id, ...REPORT_TYPES[id] }));
+const ROAD_CATS = REPORT_TYPE_ORDER.map((id) => ({ id: id as string, ...REPORT_TYPES[id], kind: "road" as const }));
+// Walking paths: warnings first (live at once), then fixes to the map (checked first).
+const PATH_CATS = WALKWAY_REPORT_TYPE_ORDER.map((id) => ({ id: id as string, ...WALKWAY_REPORT_TYPES[id] }));
 
 interface Props {
   onClose:  () => void;
@@ -38,15 +41,20 @@ interface Props {
   userLng?: number | null;
   /** Picked already (from the Contribute tab's "On the road"). */
   initialType?: ReportCategory | null;
+  /** Open on walking-path reports instead of road alerts. */
+  initialMode?: "road" | "path";
 }
 
-export default function ReportSheet({ onClose, userLat, userLng, initialType = null }: Props) {
+export default function ReportSheet({ onClose, userLat, userLng, initialType = null, initialMode = "road" }: Props) {
   const dark = useColorScheme() === "dark";
   const router = useRouter();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const sheet = useRef<MapSheetHandle>(null);
 
-  const [selectedCat, setSelectedCat] = useState<ReportCategory | null>(initialType);
+  const [mode, setMode] = useState<"road" | "path">(initialType ? "road" : initialMode);
+  const [selectedCat, setSelectedCat] = useState<string | null>(initialType);
+  const [doneKind, setDoneKind] = useState<"road" | "warning" | "fix">("road");
+  const CATS: { id: string; label: string; desc: string; color: string; kind?: string }[] = mode === "road" ? ROAD_CATS : PATH_CATS;
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [showAuthWall, setShowAuthWall] = useState(false);
@@ -71,12 +79,24 @@ export default function ReportSheet({ onClose, userLat, userLng, initialType = n
     }
     setBusy(true);
     try {
-      const r = await ReportService.createReport(userLat!, userLng!, selectedCat);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setDone(true);
-      useContributionStore.getState().noteReport(r);
-      if (r.points_awarded > 0 || r.new_badges.length || r.quests_done.length) {
-        showReward({ points: r.points_awarded, badges: r.new_badges, streak: r.streak_days, title: "Alert pinned", quests: r.quests_done });
+      if (mode === "path") {
+        const kind = WALKWAY_REPORT_TYPES[selectedCat as keyof typeof WALKWAY_REPORT_TYPES]?.kind ?? "warning";
+        const r = await reportWalkway(selectedCat.replace(/^walk_/, ""), [[userLng!, userLat!]]);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        setDoneKind(kind);
+        setDone(true);
+        if (r.points_awarded > 0 || r.new_badges.length) {
+          showReward({ points: r.points_awarded, badges: r.new_badges, streak: r.streak_days ?? undefined, title: r.duplicate ? "Confirmed" : "Path reported", quests: r.quests_done ?? [] });
+        }
+      } else {
+        const r = await ReportService.createReport(userLat!, userLng!, selectedCat as ReportCategory);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        setDoneKind("road");
+        setDone(true);
+        useContributionStore.getState().noteReport(r);
+        if (r.points_awarded > 0 || r.new_badges.length || r.quests_done.length) {
+          showReward({ points: r.points_awarded, badges: r.new_badges, streak: r.streak_days, title: "Alert pinned", quests: r.quests_done });
+        }
       }
       setTimeout(() => sheet.current?.close(), 1500);
     } catch (e: any) {
@@ -129,7 +149,7 @@ export default function ReportSheet({ onClose, userLat, userLng, initialType = n
         <>
           {selected && <ReportTypeIcon type={selected.id} size={26} />}
           <Text style={s.sendText}>
-            {selected ? `Send ${selected.label} alert` : "Select what’s happening"}
+            {selected ? (mode === "path" ? `Report: ${selected.label}` : `Send ${selected.label} alert`) : "Select what’s happening"}
           </Text>
         </>
       )}
@@ -151,12 +171,26 @@ export default function ReportSheet({ onClose, userLat, userLng, initialType = n
             <View style={s.doneCircle}>
               <Icon name="checkmark" size={36} color="#16A34A" />
             </View>
-            <Text style={[s.doneTitle, { color: C.text }]}>Thanks, it&apos;s live!</Text>
+            <Text style={[s.doneTitle, { color: C.text }]}>{doneKind === "fix" ? "Thanks, we'll check it" : "Thanks, it's live!"}</Text>
             <Text style={[s.doneSub, { color: C.sub }]}>
-              Nearby commuters can see your alert now.
+              {doneKind === "road"
+                ? "Nearby commuters can see your alert now."
+                : doneKind === "warning"
+                ? "Routes that walk past here now show it."
+                : "The Navigo team checks map fixes before they change routes. Your points come with the approval."}
             </Text>
           </View>
         ) : (
+          <>
+          <View style={[s.modeSwitch, { backgroundColor: C.chip }]} accessibilityRole="tablist">
+            {(["road", "path"] as const).map((m) => (
+              <PressableScale key={m} containerStyle={{ flex: 1 }} accessibilityRole="tab" accessibilityState={{ selected: mode === m }}
+                onPress={() => { Haptics.selectionAsync(); setMode(m); setSelectedCat(null); }}
+                style={[s.modeBtn, mode === m && { backgroundColor: dark ? "#3F3F46" : "#FFFFFF" }]}>
+                <Text style={[s.modeText, { color: mode === m ? C.text : C.sub }]}>{m === "road" ? "On the road" : "Walking path"}</Text>
+              </PressableScale>
+            ))}
+          </View>
           <View style={s.grid}>
             {CATS.map((c) => {
               const isSel = c.id === selectedCat;
@@ -195,6 +229,7 @@ export default function ReportSheet({ onClose, userLat, userLng, initialType = n
               );
             })}
           </View>
+          </>
         )}
       </MapSheet>
 
@@ -238,6 +273,9 @@ export default function ReportSheet({ onClose, userLat, userLng, initialType = n
 const GAP = 10;
 
 const s = StyleSheet.create({
+  modeSwitch: { flexDirection: "row", borderRadius: 12, padding: 3, marginBottom: 12, gap: 3 },
+  modeBtn: { height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  modeText: { fontSize: 14, fontWeight: "700" },
   header: {
     flexDirection: "row",
     alignItems: "flex-start",

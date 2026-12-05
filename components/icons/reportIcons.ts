@@ -49,10 +49,60 @@ export const REPORT_TYPES: Record<ReportType, ReportTypeMeta> = {
 
 export const REPORT_TYPE_ORDER = Object.keys(REPORT_TYPES) as ReportType[];
 
+// ─── Walking paths ───────────────────────────────────────────────────────────
+// Reports about the path you walk, not the road you ride: the API's
+// WalkwayService::TYPES, as walk_<type>. Warnings are warm colours; fixes to
+// the map (reviewed before they count) are teal.
+
+export type WalkwayReportType =
+  | "walk_unsafe"
+  | "walk_no_sidewalk"
+  | "walk_dark"
+  | "walk_flooded"
+  | "walk_muddy"
+  | "walk_blocked"
+  | "walk_construction"
+  | "walk_broken"
+  | "walk_stairs"
+  | "walk_missing_path"
+  | "walk_no_path"
+  | "walk_gate_closed"
+  | "walk_shortcut";
+
+export interface WalkwayReportMeta extends ReportTypeMeta {
+  /** warning: shown on walking legs; fix: a change to the map, reviewed first. */
+  kind: "warning" | "fix";
+}
+
+export const WALKWAY_REPORT_TYPES: Record<WalkwayReportType, WalkwayReportMeta> = {
+  walk_unsafe:       { kind: "warning", label: "Unsafe",          desc: "Muggings or harassment here",   color: "#B91C1C" },
+  walk_no_sidewalk:  { kind: "warning", label: "No sidewalk",     desc: "You walk on the road",          color: "#EA580C" },
+  walk_dark:         { kind: "warning", label: "Dark at night",   desc: "No street lights",              color: "#4338CA" },
+  walk_flooded:      { kind: "warning", label: "Flooded",         desc: "Water across the path",         color: "#0EA5E9" },
+  walk_muddy:        { kind: "warning", label: "Muddy",           desc: "Slippery after the rain",       color: "#92400E" },
+  walk_blocked:      { kind: "warning", label: "Path blocked",    desc: "Closed or fenced off",          color: "#E11D48" },
+  walk_construction: { kind: "warning", label: "Construction",    desc: "Works on the path",             color: "#D97706" },
+  walk_broken:       { kind: "warning", label: "Broken path",     desc: "Broken slabs or an open drain", color: "#78716C" },
+  walk_stairs:       { kind: "warning", label: "Stairs",          desc: "Stairs or a steep climb",       color: "#7C3AED" },
+  walk_missing_path: { kind: "fix",     label: "Missing path",    desc: "A path the map doesn't show",   color: "#0D9488" },
+  walk_no_path:      { kind: "fix",     label: "No path here",    desc: "The map shows a path that isn't there", color: "#0F766E" },
+  walk_gate_closed:  { kind: "fix",     label: "Gate closed",     desc: "Closed at night or on weekends", color: "#115E59" },
+  walk_shortcut:     { kind: "fix",     label: "Shortcut",        desc: "A quicker way on foot",         color: "#14B8A6" },
+};
+
+export const WALKWAY_REPORT_TYPE_ORDER = Object.keys(WALKWAY_REPORT_TYPES) as WalkwayReportType[];
+
+/** The sticker key for an API walking-path type ("flooded" → "walk_flooded"). */
+export function walkwaySticker(apiType: string): WalkwayReportType {
+  const key = `walk_${apiType}` as WalkwayReportType;
+  return key in WALKWAY_REPORT_TYPES ? key : "walk_blocked";
+}
+
 /** Metadata for a type, with a safe fallback for unknown / future types. */
 export function reportMeta(type: string): ReportTypeMeta {
   return (
-    (REPORT_TYPES as Record<string, ReportTypeMeta>)[type] ?? {
+    (REPORT_TYPES as Record<string, ReportTypeMeta>)[type] ??
+    (WALKWAY_REPORT_TYPES as Record<string, ReportTypeMeta>)[type] ?? {
       label: "Alert",
       desc: "",
       color: "#F59E0B",
@@ -156,6 +206,99 @@ const GLYPHS: Record<ReportType, Glyph> = {
     <path d="M15.6 3.4h5.2v5.2" stroke="${W}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`,
 };
 
+/** A walker mid-stride, facing right. */
+function walker(W: string, x = 0, y = 0, k = 1): string {
+  return `<g transform="translate(${x} ${y}) scale(${k})">
+    <circle cx="10.4" cy="3.6" r="2.2" fill="${W}"/>
+    <path d="M9.4 7.2c1.4-.5 2.8.1 3.4 1.4l1.2 2.7 2.4 1.1M10 8l-1.4 5 2.6 2.4 1 4.6M8.7 13.4l-1.9 6.4M9.6 8.6 6.4 10.6l-.6 2.8"
+      fill="none" stroke="${W}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>`;
+}
+
+const WALK_GLYPHS: Record<WalkwayReportType, Glyph> = {
+  // A walker with a warning mark.
+  walk_unsafe: (W, D) => `${walker(W, -2.4, 0.6, 0.95)}
+    <path d="M17.6 3.2a1.4 1.4 0 0 1 2.4 0l3.6 6.4a1.4 1.4 0 0 1-1.2 2.1h-7.2a1.4 1.4 0 0 1-1.2-2.1Z" fill="${W}"/>
+    <path d="M18.8 5.6v2.4" stroke="${D}" stroke-width="1.6" stroke-linecap="round"/><circle cx="18.8" cy="9.9" r=".9" fill="${D}"/>`,
+
+  // A walker on the road's edge line, a car behind.
+  walk_no_sidewalk: (W) => `${walker(W, 3, 0, 0.82)}
+    <path d="M1.8 21.6h20.4" stroke="${W}" stroke-width="2" stroke-linecap="round"/>
+    <path d="M2 18.6h3.4M8 18.6h3.4M14 18.6h3.4" stroke="${W}" stroke-width="1.6" stroke-linecap="round" opacity="0.6"/>
+    <rect x="1.4" y="11.6" width="6.4" height="3.6" rx="1.4" fill="${W}" opacity="0.75"/>`,
+
+  // A street light, switched off, under a crescent moon.
+  walk_dark: (W) => `
+    <path d="M7.6 21.4V8.8a3.6 3.6 0 0 1 3.6-3.6h3.2" fill="none" stroke="${W}" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M13.2 4.2h4.6a1.4 1.4 0 0 1 1.4 1.6l-.3 1.6h-7Z" fill="${W}"/>
+    <path d="M5 21.4h5.2" stroke="${W}" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M20.6 12.8a4 4 0 1 1-4.4-5 3.2 3.2 0 0 0 4.4 5Z" fill="${W}" opacity="0.7" transform="translate(-1 6)"/>`,
+
+  // Footprints sinking into water.
+  walk_flooded: (W) => `
+    <ellipse cx="8.4" cy="6" rx="2.2" ry="3.2" fill="${W}"/><circle cx="8.4" cy="10.6" r="1.3" fill="${W}"/>
+    <ellipse cx="15.4" cy="3.6" rx="2.2" ry="3" fill="${W}" opacity="0.7"/>
+    <path d="M2.4 15.4c1.6 0 1.6-1.4 3.2-1.4s1.6 1.4 3.2 1.4 1.6-1.4 3.2-1.4 1.6 1.4 3.2 1.4 1.6-1.4 3.2-1.4 1.6 1.4 3.2 1.4"
+      fill="none" stroke="${W}" stroke-width="2" stroke-linecap="round"/>
+    <path d="M2.4 19.8c1.6 0 1.6-1.4 3.2-1.4s1.6 1.4 3.2 1.4 1.6-1.4 3.2-1.4 1.6 1.4 3.2 1.4 1.6-1.4 3.2-1.4 1.6 1.4 3.2 1.4"
+      fill="none" stroke="${W}" stroke-width="2" stroke-linecap="round" opacity="0.7"/>`,
+
+  // A boot print with mud splashes.
+  walk_muddy: (W) => `
+    <path d="M9 3.2c2.6 0 4.4 2.4 4.4 5.6 0 2.4-.8 4-2 5.2H7.2C6 12.8 5 11 5 8.6 5 5.6 6.6 3.2 9 3.2Z" fill="${W}"/>
+    <rect x="6.2" y="15" width="5.8" height="4.4" rx="2" fill="${W}"/>
+    <circle cx="17.4" cy="8.4" r="2" fill="${W}" opacity="0.7"/><circle cx="19.6" cy="14" r="1.4" fill="${W}" opacity="0.55"/>
+    <circle cx="16" cy="18.6" r="2.4" fill="${W}" opacity="0.8"/>`,
+
+  // A traffic cone on the path.
+  walk_blocked: (W, D) => `
+    <path d="M10.4 3.4a1.6 1.6 0 0 1 3.2 0l4.4 14.6H6Z" fill="${W}"/>
+    <path d="M8.6 9.4h6.8M7.4 13.6h9.2" stroke="${D}" stroke-width="1.8" stroke-linecap="round"/>
+    <rect x="3.6" y="18" width="16.8" height="3.2" rx="1.4" fill="${W}"/>`,
+
+  // A hard hat.
+  walk_construction: (W, D) => `
+    <path d="M4.4 15.4a7.6 7.6 0 0 1 15.2 0Z" fill="${W}"/>
+    <path d="M10.4 7.9V12M13.6 7.9V12" stroke="${D}" stroke-width="1.6" stroke-linecap="round"/>
+    <rect x="2.2" y="15.4" width="19.6" height="3.2" rx="1.6" fill="${W}"/>`,
+
+  // A cracked paving slab beside an open drain.
+  walk_broken: (W, D) => `
+    <rect x="2.4" y="4" width="11.6" height="16" rx="1.6" fill="${W}"/>
+    <path d="m8.6 4 -1.8 4.6 2.6 2.2-2.8 3.4 1.4 5.8" fill="none" stroke="${D}" stroke-width="1.5" stroke-linejoin="round"/>
+    <rect x="16" y="4" width="5.6" height="16" rx="1.4" fill="${W}" opacity="0.45"/>
+    <path d="M17.6 7.6v9M20 7.6v9" stroke="${W}" stroke-width="1.4" stroke-linecap="round"/>`,
+
+  // A flight of stairs going up.
+  walk_stairs: (W) => `
+    <path d="M2.6 21.2v-4.6h4.8v-4.6h4.8V7.4H17V2.8h4.4v18.4Z" fill="${W}"/>`,
+
+  // A dashed path with a plus: add it to the map.
+  walk_missing_path: (W) => `
+    <path d="M3.4 20.4c3.2-1.2 4.4-3.6 4-6.6-.4-3 1-5.2 4.2-6.2" fill="none" stroke="${W}" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="2.6 2.8"/>
+    <circle cx="17.6" cy="6.6" r="4.6" fill="${W}"/>
+    <path d="M17.6 4.4v4.4M15.4 6.6h4.4" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" opacity="0.9"/>`,
+
+  // A path with a cross over it.
+  walk_no_path: (W) => `
+    <path d="M3.4 20.4c3.2-1.2 4.4-3.6 4-6.6-.4-3 1-5.2 4.2-6.2s4.6-2.4 5.4-4.6" fill="none" stroke="${W}" stroke-width="2.4" stroke-linecap="round" opacity="0.55"/>
+    <path d="m13.2 11.6 7.6 7.6M20.8 11.6l-7.6 7.6" stroke="${W}" stroke-width="2.8" stroke-linecap="round"/>`,
+
+  // A gate with a padlock.
+  walk_gate_closed: (W, D) => `
+    <path d="M3.4 21V6.2M20.6 21V6.2" stroke="${W}" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M3.4 8.4h17.2M3.4 13.4h17.2M7.6 8.4v10M11.8 8.4v10M16 8.4v10" stroke="${W}" stroke-width="1.6" stroke-linecap="round" opacity="0.7"/>
+    <rect x="9" y="11.6" width="6" height="5.4" rx="1.2" fill="${W}"/>
+    <path d="M10.4 11.6v-1.4a1.6 1.6 0 0 1 3.2 0v1.4" fill="none" stroke="${W}" stroke-width="1.5"/>
+    <circle cx="12" cy="14.3" r=".9" fill="${D}"/>`,
+
+  // A curved arrow cutting a corner.
+  walk_shortcut: (W) => `
+    <path d="M3.6 20.4V8.2a3.4 3.4 0 0 1 3.4-3.4h13" fill="none" stroke="${W}" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="2.2 2.4" opacity="0.6"/>
+    <path d="M4.4 19.6C6 12.4 10.6 7.8 17.4 6.6" fill="none" stroke="${W}" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="m14.2 3.6 4.2 2.8-2.8 4.2" fill="none" stroke="${W}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`,
+};
+
 // ─── Icon ────────────────────────────────────────────────────────────────────
 
 /** The inflated "clay" body: a soft rounded shape, slightly fuller at the top. */
@@ -174,12 +317,13 @@ export function reportIconSvg(
   type: string,
   variant: "tile" | "pin" = "tile"
 ): string {
-  const t = (type in REPORT_TYPES ? type : "breakdown") as ReportType;
-  const base = reportMeta(type).color;
+  const walk = type in WALKWAY_REPORT_TYPES;
+  const t = walk ? type : type in REPORT_TYPES ? type : "breakdown";
+  const base = reportMeta(t).color;
   const id = `${t}-${variant}`;
   const pin = variant === "pin";
   const H = pin ? 56 : 48;
-  const glyph = GLYPHS[t];
+  const glyph = walk ? WALK_GLYPHS[t as WalkwayReportType] : GLYPHS[t as ReportType];
 
   // userSpaceOnUse so the body and the pin's tail share one light source and
   // read as a single piece.

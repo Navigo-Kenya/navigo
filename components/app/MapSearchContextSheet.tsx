@@ -38,6 +38,7 @@ import { MapSheet, type MapSheetHandle } from "./MapSheet";
 import { Icon } from "@/components/icons/Icon";
 import { ViewInsideButton } from "@/components/map/ViewInsideButton";
 import { placeLink, shareLink } from "@/utils/shareLinks";
+import PlaceNavigoContent, { PlaceRatings } from "./place/PlaceNavigoContent";
 
 /** A place's link opens it in Navigo: ours by id (/p/<id>), any other by a short link. */
 async function sharePlace(p: { id?: string; name: string; lat: number; lng: number; address?: string; category?: string }) {
@@ -369,16 +370,18 @@ function PlaceSheet({ place: base, onFocusCoords, onGoInside, userLat, userLng }
   const poiId = base.id.startsWith("poi:") ? base.id.slice(4) : null;
   const { data: details, isLoading: detailsLoading } = usePoiDetails(poiId);
   const g = details?.google ?? null;
+  const navigo = details?.navigo ?? null;
   const place: ExplorePlaceItem = useMemo(
     () => ({
       ...base,
       address: base.address || g?.short_address || details?.address || "",
-      rating: base.rating ?? g?.rating ?? undefined,
-      reviewCount: base.reviewCount ?? g?.rating_count ?? undefined,
+      // With our own content, both ratings show side by side below (PlaceRatings).
+      rating: navigo ? undefined : base.rating ?? g?.rating ?? undefined,
+      reviewCount: navigo ? undefined : base.reviewCount ?? g?.rating_count ?? undefined,
       openNow: base.openNow ?? g?.open_now ?? undefined,
       phone: base.phone ?? g?.phone ?? details?.phone ?? undefined,
     }),
-    [base, g, details]
+    [base, g, details, navigo]
   );
   const website = g?.website ?? details?.website ?? null;
   const permanentlyClosed = g?.business_status === "CLOSED_PERMANENTLY";
@@ -390,7 +393,20 @@ function PlaceSheet({ place: base, onFocusCoords, onGoInside, userLat, userLng }
   // Google photos carry their author attribution, shown on each photo. The
   // direct CDN URL loads fastest; the API redirect is the fallback (and the
   // only source on a first view, before the API has resolved the URLs).
-  const photos: PhotoItem[] = g?.photos?.length
+  // With our own content, the API's mix: ours first (staff, then riders'),
+  // Google's only to fill in. Otherwise Google's, then the map snapshot.
+  const navigoPhotos: PhotoItem[] | null = navigo?.photos?.length
+    ? navigo.photos.map((p, i) => {
+        if (p.source === "google" && p.name) {
+          const proxy = poiPhotoUrl(p.name, 600);
+          return { key: p.name, uri: p.url || proxy, fallback: p.url ? proxy : undefined, credit: p.attributions?.[0]?.name ?? undefined };
+        }
+        return { key: `n${p.id ?? i}`, uri: p.url ?? "", credit: p.source === "community" ? p.author ?? "A rider" : undefined };
+      }).filter((p) => !!p.uri)
+    : null;
+  const photos: PhotoItem[] = navigoPhotos?.length
+    ? navigoPhotos
+    : g?.photos?.length
     ? g.photos.map((p) => {
         const proxy = poiPhotoUrl(p.name, 600);
         return { key: p.name, uri: p.url || proxy, fallback: p.url ? proxy : undefined, credit: p.attributions[0]?.name ?? undefined };
@@ -497,6 +513,13 @@ function PlaceSheet({ place: base, onFocusCoords, onGoInside, userLat, userLng }
         />
       </View>
 
+      {navigo && (
+        <View style={{ gap: 12 }}>
+          <PlaceRatings navigo={navigo.rating.navigo} google={navigo.rating.google} />
+          <PlaceNavigoContent type="poi" id={poiId!} name={place.name} content={navigo} />
+        </View>
+      )}
+
       {poiId && detailsLoading ? (
         <InfoSkeleton color={C.skeleton} />
       ) : (
@@ -507,7 +530,9 @@ function PlaceSheet({ place: base, onFocusCoords, onGoInside, userLat, userLng }
           {!!place.address && (
             <InfoRow icon="location-outline" color={C.sub} text={place.address} textColor={C.text} line={C.line} />
           )}
-          {!!g?.weekday_hours?.length && (
+          {navigo?.hours_display?.length ? (
+            <InfoRow icon="time-outline" color={C.sub} text={navigo.hours_display.join(" · ")} textColor={C.text} line={C.line} />
+          ) : !!g?.weekday_hours?.length && (
             <HoursRow hours={g.weekday_hours} openNow={place.openNow} C={C} />
           )}
           {!!place.phone && (

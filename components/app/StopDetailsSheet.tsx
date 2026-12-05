@@ -46,6 +46,8 @@ import { MapSheet, type MapSheetHandle } from "./MapSheet";
 import { resolveStopCategory } from "./StopsLayer";
 import { ModeIcon } from "./StopTypeBadge";
 import { REVIEW_TAGS, Stars, StopReviewForm } from "./stop/StopReviewForm";
+import PlaceNavigoContent from "./place/PlaceNavigoContent";
+import { useStopPlace } from "@/services/places";
 import { StopEditForm } from "./stop/StopEditForm";
 import { StopReportForm } from "./stop/StopReportForm";
 import { Icon } from "@/components/icons/Icon";
@@ -165,6 +167,8 @@ export default function StopDetailsSheet({
   const [boardLoading, setBoardLoading] = useState(true);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [routes, setRoutes] = useState<StopRoute[]>([]);
+  // Our details about the stage (shelter, lighting, boarding tips…), set in the console.
+  const { data: stopPlace } = useStopPlace(stop.id);
   const [reviews, setReviews] = useState<StopReview[]>([]);
   const [reviewsLoading, setReviewsLoading] = useState(true);
   const [photos, setPhotos] = useState<StopPhoto[]>([]);
@@ -530,6 +534,11 @@ export default function StopDetailsSheet({
               onReport={openReport}
               onSuggest={() => setForm("edit")}
             />
+          )}
+          {tab === "info" && stopPlace && (stopPlace.sections.length > 0 || !!stopPlace.description) && (
+            <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
+              <PlaceNavigoContent type="stop" id={stop.id} name={stop.name} content={stopPlace} detailsOnly />
+            </View>
           )}
           {tab === "info" && (
             <InfoTab
