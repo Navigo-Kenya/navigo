@@ -39,6 +39,9 @@ import { Icon } from "@/components/icons/Icon";
 import { ViewInsideButton } from "@/components/map/ViewInsideButton";
 import { placeLink, shareLink } from "@/utils/shareLinks";
 import PlaceNavigoContent, { PlaceRatings } from "./place/PlaceNavigoContent";
+import { ContentMenuButton } from "@/components/moderation/ContentMenuButton";
+import { useIsHidden } from "@/store/moderationStore";
+import type { ModerationTarget } from "@/services/moderation";
 
 /** A place's link opens it in Navigo: ours by id (/p/<id>), any other by a short link. */
 async function sharePlace(p: { id?: string; name: string; lat: number; lng: number; address?: string; category?: string }) {
@@ -365,6 +368,7 @@ function PlaceSheet({ place: base, onFocusCoords, onGoInside, userLat, userLng }
   const { places: saved } = useSavedStore();
   const isSaved = saved.some((p) => p.place_id === base.id);
   const [saveOpen, setSaveOpen] = useState(false);
+  const isHidden = useIsHidden();
 
   // One of our POIs (tapped on the map): fetch our data + live Google details.
   const poiId = base.id.startsWith("poi:") ? base.id.slice(4) : null;
@@ -401,8 +405,16 @@ function PlaceSheet({ place: base, onFocusCoords, onGoInside, userLat, userLng }
           const proxy = poiPhotoUrl(p.name, 600);
           return { key: p.name, uri: p.url || proxy, fallback: p.url ? proxy : undefined, credit: p.attributions?.[0]?.name ?? undefined };
         }
-        return { key: `n${p.id ?? i}`, uri: p.url ?? "", credit: p.source === "community" ? p.author ?? "A rider" : undefined };
-      }).filter((p) => !!p.uri)
+        return {
+          key: `n${p.id ?? i}`,
+          uri: p.url ?? "",
+          credit: p.source === "community" ? p.author ?? "A rider" : undefined,
+          // Riders' photos can be reported, or their author blocked.
+          report: p.source === "community" && p.id != null
+            ? { type: "place_photo" as const, id: String(p.id), noun: "photo", authorName: p.author ?? null }
+            : undefined,
+        };
+      }).filter((p) => !!p.uri && !(p.report && isHidden("place_photo", p.report.id)))
     : null;
   const photos: PhotoItem[] = navigoPhotos?.length
     ? navigoPhotos
@@ -663,7 +675,7 @@ function InfoSkeleton({ color }: { color: string }) {
 
 // ─── Small parts ─────────────────────────────────────────────────────────────
 
-type PhotoItem = { key: string; uri: string; fallback?: string; credit?: string };
+type PhotoItem = { key: string; uri: string; fallback?: string; credit?: string; report?: ModerationTarget };
 
 /** A place photo: direct URL first, the API redirect if that fails (an expired link). */
 function PhotoTile({ photo, index, placeName, bg }: { photo: PhotoItem; index: number; placeName: string; bg: string }) {
@@ -688,6 +700,7 @@ function PhotoTile({ photo, index, placeName, bg }: { photo: PhotoItem; index: n
           {photo.credit}
         </Text>
       ) : null}
+      {photo.report ? <ContentMenuButton target={photo.report} color="#FFFFFF" onPhoto style={s.photoMenu} /> : null}
     </View>
   );
 }
@@ -858,6 +871,7 @@ const s = StyleSheet.create({
     fontSize: 10,
     fontWeight: "600",
   },
+  photoMenu: { position: "absolute", top: 6, right: 6 },
   infoList: { marginTop: 16, marginHorizontal: 18, borderTopWidth: StyleSheet.hairlineWidth },
   infoRow: {
     flexDirection: "row",

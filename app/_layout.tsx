@@ -19,6 +19,7 @@ import { maybeAskForReview, noteAppOpen } from "@/services/storeReview";
 import { useJourneyStore } from "@/store/journeyStore";
 import { useSavedStore } from "@/store/savedStore";
 import { RewardToast } from "@/components/contribution/RewardToast";
+import { ModerationSheet } from "@/components/moderation/ModerationSheet";
 import { InAppBanner } from "@/components/notifications/InAppBanner";
 import { NotificationPrimer } from "@/components/notifications/NotificationPrimer";
 import { useQuickActionRouting } from "expo-quick-actions/router";
@@ -127,6 +128,8 @@ function RootLayout() {
         <InAppBanner />
         <NotificationPrimer />
         <RewardToast />
+        {/* Report / block, opened by the "⋯" next to riders' content. */}
+        <ModerationSheet />
       </QueryClientProvider>
     </SafeAreaProvider>
   );
