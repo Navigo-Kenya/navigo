@@ -121,7 +121,15 @@ export interface Route {
   transfer_count?: number;
   departure_time?: string | null;
   arrival_time?: string | null;
+  /** Transit: the departure with its date (ISO 8601), for "tomorrow". */
+  departure_at?: string | null;
+  /**
+   * "next_departures": nothing left in the requested window (late at night,
+   * a line that runs a few times a day), so these are the next ones found.
+   */
   schedule_notice?: string | null;
+  /** Client only: which "Later departures" page it came from (0 = first). */
+  page?: number;
   summary: string;
   total_duration: number;
   total_walk_distance: number;
@@ -208,6 +216,42 @@ function getLocalTime(): string {
   return `${hour}:${minute}${ampm}`;
 }
 
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/**
+ * The notice above journeys found after an empty window (schedule_notice
+ * "next_departures"): "No departures at that time. These are the next ones,
+ * from 5:51 AM tomorrow." Null when the journeys answer the time asked.
+ * `requestedDate` is 'YYYY-MM-DD' (today when not given). Times are local to
+ * the departure (the API's ISO times carry their offset).
+ */
+export function nextDeparturesNotice(routes: Route[], requestedDate?: string): string | null {
+  if (!routes.some((r) => r.schedule_notice === "next_departures")) return null;
+  const firsts = routes.map((r) => r.departure_at).filter((d): d is string => !!d).sort();
+  const first = firsts[0];
+  if (!first) return "No departures at that time. These are the next ones.";
+  const [datePart, timePart] = first.split("T");
+  const [h, m] = timePart.slice(0, 5).split(":").map(Number);
+  const clock = `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+  const asked = requestedDate ?? getLocalDate();
+  const days = Math.round((Date.parse(`${datePart}T12:00:00Z`) - Date.parse(`${asked}T12:00:00Z`)) / 86400000);
+  const when = days <= 0 ? "" : days === 1 ? " tomorrow" : ` on ${WEEKDAYS[new Date(`${datePart}T12:00:00Z`).getUTCDay()]}`;
+  return `No departures at that time. These are the next ones, from ${clock}${when}.`;
+}
+
+/** Journeys of a new "Later departures" page that the list doesn't already show. */
+export function appendJourneyPage(current: Route[], next: Route[], page: number): Route[] {
+  const key = (r: Route) => `${r.summary}|${r.departure_at ?? r.departure_time ?? ""}`;
+  const seen = new Set(current.map(key));
+  return [...current, ...next.filter((r) => !seen.has(key(r))).map((r) => ({ ...r, page }))];
+}
+
+export interface JourneyPage {
+  routes: Route[];
+  /** The next window of departures ("Later departures"); null when none. */
+  nextCursor: string | null;
+}
+
 export const RouteService = {
   async calculateJourney(
     fromLoc: UnifiedLocation,
@@ -216,6 +260,22 @@ export const RouteService = {
     mode: JourneyMode = "transit",
     customTime?: { date?: string; time?: string; arriveBy?: boolean }
   ): Promise<Route[]> {
+    const page = await RouteService.calculateJourneyPage(fromLoc, toLoc, maxWalkMeters, mode, customTime);
+    return page.routes;
+  },
+
+  /**
+   * One page of journeys. Pass the previous page's `nextCursor` (with the same
+   * endpoints, mode and time) for the departures after it.
+   */
+  async calculateJourneyPage(
+    fromLoc: UnifiedLocation,
+    toLoc: UnifiedLocation,
+    maxWalkMeters?: number,
+    mode: JourneyMode = "transit",
+    customTime?: { date?: string; time?: string; arriveBy?: boolean },
+    pageCursor?: string | null
+  ): Promise<JourneyPage> {
     const payload: Record<string, unknown> = {
       from: { lat: fromLoc.lat, lng: fromLoc.lng },
       to: { lat: toLoc.lat, lng: toLoc.lng },
@@ -227,16 +287,17 @@ export const RouteService = {
       payload.arrive_by = customTime.arriveBy;
     }
     if (maxWalkMeters !== undefined) payload.max_walk_distance = maxWalkMeters;
+    if (pageCursor) payload.page_cursor = pageCursor;
 
     try {
-      const data = await fetchApi<{ data: Route[] }>("/journey/calculate", {
+      const data = await fetchApi<{ data: Route[]; next_page_cursor?: string | null }>("/journey/calculate", {
         method: "POST",
         body: JSON.stringify(payload),
-        // Transit planning can take ~5-8 s cold (OTP + walk legs) and the
-        // late-night fallback runs a second search: 15 s was too tight.
+        // Transit planning can take ~5-8 s cold (OTP + walk legs), and an
+        // empty window moves forward a few pages: 15 s was too tight.
         timeout: 30000,
       });
-      return data.data ?? [];
+      return { routes: data.data ?? [], nextCursor: data.next_page_cursor ?? null };
     } catch (error: any) {
       if (error?.status === 503) {
         throw new Error(

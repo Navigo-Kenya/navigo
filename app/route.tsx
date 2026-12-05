@@ -1,5 +1,5 @@
 // app/route.tsx
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -29,7 +29,13 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useStopSearch } from "@/hooks/useStopSearch";
 import { MapService, type PlacePrediction } from "@/services/map";
-import { RouteService, type Route, type RouteSegment } from "@/services/route";
+import {
+  RouteService,
+  appendJourneyPage,
+  nextDeparturesNotice,
+  type Route,
+  type RouteSegment,
+} from "@/services/route";
 import { useSavedStore } from "@/store/savedStore";
 import { usePrefsStore } from "@/store/prefsStore";
 import { UnifiedLocation, useJourneyStore } from "@/store/journeyStore";
@@ -528,6 +534,9 @@ export default function MultiModalRoutePlannerScreen() {
 
   const [routes, setRoutes] = useState<Route[]>([]);
   const [fetching, setFetching] = useState(false);
+  // "Later departures": the next window of the current search, and its load.
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
 
   // Active swiped route index for Car / Walk / Bicycle interactive map view
@@ -637,10 +646,11 @@ export default function MultiModalRoutePlannerScreen() {
     setFetching(true);
     setSelectedMapRouteIdx(0);
     setRoutes([]);
+    setNextCursor(null);
     // Switching modes quickly: only the latest request may fill the list.
     let stale = false;
 
-    RouteService.calculateJourney(
+    RouteService.calculateJourneyPage(
       fromLoc,
       toLoc,
       prefs.maxWalkMeters,
@@ -654,7 +664,9 @@ export default function MultiModalRoutePlannerScreen() {
         : undefined
     )
       .then((res) => {
-        if (!stale) setRoutes(res);
+        if (stale) return;
+        setRoutes(res.routes);
+        setNextCursor(res.nextCursor);
       })
       .catch(() => {
         if (!stale) setRoutes([]);
@@ -676,12 +688,45 @@ export default function MultiModalRoutePlannerScreen() {
     };
   }, [routes]);
 
+  // The next window of departures, appended under the current list.
+  const loadLaterDepartures = useCallback(async () => {
+    if (!fromLoc || !toLoc || !nextCursor || loadingMore) return;
+    Haptics.selectionAsync();
+    setLoadingMore(true);
+    try {
+      const res = await RouteService.calculateJourneyPage(
+        fromLoc,
+        toLoc,
+        prefs.maxWalkMeters,
+        topMode,
+        timeConfig.time
+          ? { date: timeConfig.date, time: timeConfig.time, arriveBy: timeConfig.arriveBy }
+          : undefined,
+        nextCursor
+      );
+      setRoutes((cur) => appendJourneyPage(cur, res.routes, Math.max(0, ...cur.map((r) => r.page ?? 0)) + 1));
+      setNextCursor(res.nextCursor);
+    } catch {
+      // Keep the list as it is; the button stays for another try.
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [fromLoc, toLoc, nextCursor, loadingMore, prefs.maxWalkMeters, topMode, timeConfig]);
+
+  const departuresNotice = useMemo(
+    () => (topMode === "transit" ? nextDeparturesNotice(routes, timeConfig.time ? timeConfig.date : undefined) : null),
+    [routes, topMode, timeConfig]
+  );
+
+  // Each "Later departures" page is ranked on its own and stays below the
+  // earlier ones, so later trips never jump above the ones leaving first.
   const getRankedForSubTab = (tab: TransitSubTab) => {
     const base =
       topMode !== "transit" || tab === "all"
         ? routes
         : routes.filter((r) => r.category === tab);
-    return rankRoutes(base, sortBy);
+    const pages = Array.from(new Set(base.map((r) => r.page ?? 0))).sort((a, b) => a - b);
+    return pages.flatMap((p) => rankRoutes(base.filter((r) => (r.page ?? 0) === p), sortBy));
   };
 
   // Street modes keep the API's order: Fastest first, then the options that
@@ -1500,6 +1545,46 @@ export default function MultiModalRoutePlannerScreen() {
                         renderItem={({ item, index }) =>
                           renderTransitItineraryCard(item, index)
                         }
+                        ListHeaderComponent={
+                          departuresNotice ? (
+                            <View
+                              style={[
+                                s.departuresNotice,
+                                { backgroundColor: dark ? "#27272A" : "#FFF4E5" },
+                              ]}
+                              accessibilityRole="text"
+                            >
+                              <Icon name="time-outline" size={16} color={ORANGE} />
+                              <Text style={[s.departuresNoticeText, { color: textPrimary }]}>
+                                {departuresNotice}
+                              </Text>
+                            </View>
+                          ) : null
+                        }
+                        ListFooterComponent={
+                          nextCursor ? (
+                            <Pressable
+                              onPress={loadLaterDepartures}
+                              disabled={loadingMore}
+                              style={[
+                                s.laterButton,
+                                { borderColor: dark ? "#3F3F46" : "#E5E7EB" },
+                              ]}
+                              accessibilityRole="button"
+                              accessibilityLabel="Later departures"
+                              accessibilityState={{ busy: loadingMore }}
+                            >
+                              {loadingMore ? (
+                                <ActivityIndicator size="small" color={ORANGE} />
+                              ) : (
+                                <>
+                                  <Icon name="chevron-down" size={16} color={ORANGE} />
+                                  <Text style={s.laterButtonText}>Later departures</Text>
+                                </>
+                              )}
+                            </Pressable>
+                          ) : null
+                        }
                       />
                     )}
                   </View>
@@ -2085,6 +2170,28 @@ const s = StyleSheet.create({
     paddingHorizontal: 32,
   },
   emptyTitle: { fontSize: 16, fontWeight: "700" },
+  departuresNotice: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    marginHorizontal: 16,
+    marginTop: 4,
+    padding: 12,
+    borderRadius: 12,
+  },
+  departuresNoticeText: { flex: 1, fontSize: 13, lineHeight: 18, fontWeight: "600" },
+  laterButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    height: 46,
+    marginHorizontal: 16,
+    marginTop: 4,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  laterButtonText: { color: ORANGE, fontSize: 14, fontWeight: "700" },
   itineraryCard: { padding: 18, borderBottomWidth: 1 },
   topBadgeRow: { flexDirection: "row", gap: 6, marginBottom: 6 },
   TagBlue: {
