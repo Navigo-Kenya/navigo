@@ -18,6 +18,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "./Avatar";
+import { ContentMenuButton } from "@/components/moderation/ContentMenuButton";
 
 const ORANGE = "#FF6F00";
 const GREEN = "#16A34A";
@@ -42,6 +43,12 @@ function Row({ m, zone, C }: { m: LeagueMember; zone: "up" | "safe" | "down"; C:
         <Text style={[s.level, { color: C.sub }]} numberOfLines={1}>{level.name}</Text>
       </View>
       <Text style={[s.pts, { color: m.me ? ORANGE : C.text }]}>{m.points.toLocaleString()}</Text>
+      {!m.me && !m.blocked && (
+        <ContentMenuButton
+          target={{ type: "user", id: String(m.id), noun: "profile", authorName: m.name.split(" ")[0], authorId: m.id }}
+          color={C.sub}
+        />
+      )}
     </View>
   );
 }

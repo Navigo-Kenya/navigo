@@ -26,6 +26,7 @@ import { MapSheet, type MapSheetHandle } from "./MapSheet";
 import { Icon } from "@/components/icons/Icon";
 import { INCIDENT_TITLE, incidentWhere } from "@/utils/incidents";
 import { placeLink, shareLink } from "@/utils/shareLinks";
+import { ContentMenuButton } from "@/components/moderation/ContentMenuButton";
 
 const { height: SH } = Dimensions.get("window");
 
@@ -220,6 +221,14 @@ export default function ReportDetailCard({ report, clusterCount = 1, onClose, on
           )}
         </View>
       </View>
+      {/* Riders' reports (not TomTom's): report it, or block whoever posted it. */}
+      {!incident && (
+        <ContentMenuButton
+          target={{ type: "transit_report", id: String(report.id), noun: "report", authorName: report.reporter?.name?.split(" ")[0] ?? null }}
+          color={C.sub}
+          style={{ marginRight: 4 }}
+        />
+      )}
       <PressableScale
         onPress={() => sheet.current?.close()}
         hitSlop={12}

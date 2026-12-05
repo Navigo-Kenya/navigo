@@ -53,6 +53,8 @@ import { StopReportForm } from "./stop/StopReportForm";
 import { Icon } from "@/components/icons/Icon";
 import { ViewInsideButton } from "@/components/map/ViewInsideButton";
 import { shareLink, stopLink } from "@/utils/shareLinks";
+import { ContentMenuButton } from "@/components/moderation/ContentMenuButton";
+import { useIsHidden, useModerationStore } from "@/store/moderationStore";
 
 const ORANGE = "#FF6F00";
 const BLUE = "#2563EB";
@@ -153,6 +155,8 @@ export default function StopDetailsSheet({
   const snapIdx = useRef(0);
 
   const { user } = useAuthStore();
+  // Bumps when the rider blocks someone: reviews and photos load again without them.
+  const moderationVersion = useModerationStore((st) => st.version);
   const places = useSavedStore((st) => st.places);
   // Saved in any list: the stop's rows (one per list), not Home/Work pins.
   const savedLists = places.filter((p) => p.place_id === stop.id && p.pin === null && p.list !== null);
@@ -234,7 +238,7 @@ export default function StopDetailsSheet({
       .then(setPhotos)
       .catch(() => setPhotos([]))
       .finally(() => setPhotosLoading(false));
-  }, [stop.id, loadBoard, loadReviews]);
+  }, [stop.id, loadBoard, loadReviews, moderationVersion]);
 
   // Live board: refresh quietly while the arrivals tab is open.
   useEffect(() => {
@@ -724,23 +728,34 @@ function InfoTab({
   onAddPhoto: () => void;
   onSuggest: () => void;
 }) {
+  const isHidden = useIsHidden();
+  const visiblePhotos = photos.filter((p) => !isHidden("stop_photo", p.id));
   return (
     <View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.photoStrip}>
         {photosLoading
           ? [0, 1].map((i) => <View key={i} style={[s.photo, { backgroundColor: C.skeleton }]} />)
-          : (photos.length
-              ? photos.map((p) => ({ key: String(p.id), uri: p.data.photo_url }))
-              : [{ key: "map", uri: mapboxStaticPhoto(stop.lng, stop.lat) }]
+          : (visiblePhotos.length
+              ? visiblePhotos.map((p) => ({ key: String(p.id), uri: p.data.photo_url, photoId: String(p.id) }))
+              : [{ key: "map", uri: mapboxStaticPhoto(stop.lng, stop.lat), photoId: null as string | null }]
             ).map((p) => (
-              <Image
-                key={p.key}
-                source={{ uri: p.uri }}
-                style={[s.photo, { backgroundColor: C.chip }]}
-                contentFit="cover"
-                transition={180}
-                cachePolicy="memory-disk"
-              />
+              <View key={p.key}>
+                <Image
+                  source={{ uri: p.uri }}
+                  style={[s.photo, { backgroundColor: C.chip }]}
+                  contentFit="cover"
+                  transition={180}
+                  cachePolicy="memory-disk"
+                />
+                {p.photoId && (
+                  <ContentMenuButton
+                    target={{ type: "stop_photo", id: p.photoId, noun: "photo" }}
+                    color="#FFFFFF"
+                    onPhoto
+                    style={s.photoMenu}
+                  />
+                )}
+              </View>
             ))}
         <PressableScale onPress={onAddPhoto} style={[s.addPhoto, { borderColor: ORANGE + "66" }]} accessibilityLabel="Add a photo">
           <Icon name="camera" size={20} color={ORANGE} />
@@ -805,9 +820,10 @@ function ReviewsTab({
   C: P;
   onWrite: () => void;
 }) {
+  const isHidden = useIsHidden();
   if (loading) return <SkeletonRows color={C.skeleton} />;
   const mine = reviews.find((r) => r.id === myReviewId);
-  const others = reviews.filter((r) => r.id !== myReviewId);
+  const others = reviews.filter((r) => r.id !== myReviewId && !isHidden("stop_review", r.id));
   return (
     <View style={{ paddingHorizontal: 18, paddingTop: 6, gap: 14 }}>
       {rating ? (
@@ -901,6 +917,12 @@ function ReviewCard({ review, own, C, onEdit }: { review: StopReview; own?: bool
           <Pressable onPress={onEdit} hitSlop={8}>
             <Text style={{ color: BLUE, fontWeight: "700", fontSize: 12.5 }}>Edit</Text>
           </Pressable>
+        )}
+        {!own && (
+          <ContentMenuButton
+            target={{ type: "stop_review", id: String(review.id), noun: "review", authorName: review.user?.name ?? null, authorId: review.user?.id ?? null }}
+            color={C.sub}
+          />
         )}
       </View>
       {!!review.data.text && <Text style={[s.reviewText, { color: C.text }]}>{review.data.text}</Text>}
@@ -1064,6 +1086,7 @@ const s = StyleSheet.create({
 
   photoStrip: { paddingHorizontal: 18, gap: 10, paddingTop: 6 },
   photo: { width: 190, height: 120, borderRadius: 14 },
+  photoMenu: { position: "absolute", top: 6, right: 6 },
   addPhoto: { width: 110, height: 120, borderRadius: 14, borderWidth: 1.5, borderStyle: "dashed", alignItems: "center", justifyContent: "center", gap: 6 },
   addPhotoText: { color: ORANGE, fontSize: 12, fontWeight: "700" },
   infoList: { marginTop: 16, marginHorizontal: 18, borderTopWidth: StyleSheet.hairlineWidth },

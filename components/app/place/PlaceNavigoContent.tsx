@@ -20,6 +20,8 @@ import { useAuthStore } from "@/store/authStore";
 import { showReward } from "@/store/rewardStore";
 import { uploadPlacePhoto, type NavigoPlace, type PlaceType } from "@/services/places";
 import PlaceReviewSheet from "./PlaceReviewSheet";
+import { ContentMenuButton } from "@/components/moderation/ContentMenuButton";
+import { useIsHidden } from "@/store/moderationStore";
 
 const ORANGE = "#FF6F00";
 const AMBER = "#F59E0B";
@@ -60,6 +62,8 @@ export default function PlaceNavigoContent({
   const router = useRouter();
   const qc = useQueryClient();
   const isAuthenticated = useAuthStore((st) => st.isAuthenticated);
+  const meId = useAuthStore((st) => st.user?.id);
+  const isHidden = useIsHidden();
   const [allDetails, setAllDetails] = useState(false);
   const [allPrices, setAllPrices] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -164,11 +168,19 @@ export default function PlaceNavigoContent({
             ))}
           </View>
         )}
-        {content.reviews.slice(0, 2).map((r) => (
+        {content.reviews.filter((r) => !isHidden("place_review", r.id)).slice(0, 2).map((r) => (
           <View key={r.id} style={[s.review, { borderTopColor: C.line }]}>
-            <Text style={[s.itemName, { color: C.text }]}>
-              {"★".repeat(r.rating)}<Text style={{ color: C.line }}>{"★".repeat(5 - r.rating)}</Text>  {r.user?.name ?? "A rider"}
-            </Text>
+            <View style={s.reviewTop}>
+              <Text style={[s.itemName, { color: C.text, flex: 1 }]}>
+                {"★".repeat(r.rating)}<Text style={{ color: C.line }}>{"★".repeat(5 - r.rating)}</Text>  {r.user?.name ?? "A rider"}
+              </Text>
+              {r.user?.id !== meId && (
+                <ContentMenuButton
+                  target={{ type: "place_review", id: String(r.id), noun: "review", authorName: r.user?.name ?? null, authorId: r.user?.id ?? null }}
+                  color={C.sub}
+                />
+              )}
+            </View>
             {!!r.text && <Text style={[s.body, { color: C.text }]} numberOfLines={4}>{r.text}</Text>}
           </View>
         ))}
@@ -232,6 +244,7 @@ function TextButton({ label, onPress }: { label: string; onPress: () => void }) 
 
 const s = StyleSheet.create({
   wrap: { gap: 16, paddingTop: 4, paddingBottom: 8 },
+  reviewTop: { flexDirection: "row", alignItems: "center", gap: 8 },
   ratingRow: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   ratingChip: { flexDirection: "row", alignItems: "center", gap: 4 },
   ratingNum: { fontWeight: "800", fontSize: 13.5 },

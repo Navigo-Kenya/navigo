@@ -116,6 +116,7 @@ import {
 } from "@/components/map/RouteCorridorOverlay";
 import type { RouteCorridorResponse } from "@/services/stop";
 import { MapService } from "@/services/map";
+import { useModerationStore } from "@/store/moderationStore";
 
 /** Live reports refresh this often while the layer is on and the map sits still. */
 const REPORTS_REFRESH_MS = 45_000;
@@ -356,6 +357,14 @@ export default function MapScreen() {
   const [activeReports,   setActiveReports]   = useState<TransitReport[]>([]);
   const [trafficJams,     setTrafficJams]     = useState<JamLine[]>([]);
   const [selectedReport,  setSelectedReport]  = useState<{ report: TransitReport; count: number } | null>(null);
+  // A road report the rider reported, or whose author they blocked: off the
+  // map at once (the API leaves it out of the next viewport load).
+  const moderationHidden = useModerationStore((st) => st.hidden);
+  useEffect(() => {
+    const gone = (id: string) => !!moderationHidden[`transit_report:${id}`];
+    setActiveReports((prev) => (prev.some((r) => gone(String(r.id))) ? prev.filter((r) => !gone(String(r.id))) : prev));
+    setSelectedReport((sel) => (sel && gone(String(sel.report.id)) ? null : sel));
+  }, [moderationHidden]);
   const [allStops,        setAllStops]        = useState<Stop[]>([]);
   const [selectedIntermStop, setSelectedIntermStop] = useState<IntermediateStop | null>(null);
   const [viewCenter,     setViewCenter]     = useState<{ lat: number; lng: number } | null>(null);

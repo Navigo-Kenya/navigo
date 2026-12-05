@@ -17,6 +17,8 @@ import { Avatar } from "@/components/leaderboard/Avatar";
 import { LeagueView } from "@/components/leaderboard/LeagueView";
 import { ContributionService, type Leaderboard, type LeaderboardEntry, type Standing } from "@/services/contribution";
 import { useAuthStore } from "@/store/authStore";
+import { useModerationStore } from "@/store/moderationStore";
+import { ContentMenuButton } from "@/components/moderation/ContentMenuButton";
 import { useContributionStore } from "@/store/contributionStore";
 import { firstName, nextStep, resetsIn } from "@/utils/leaderboard";
 import { LinearGradient } from "expo-linear-gradient";
@@ -64,6 +66,13 @@ function Podium({ top, period, meId, C }: { top: LeaderboardEntry[]; period: Per
         const big = rank === 1;
         return (
           <View key={rank} style={s.podItem}>
+            {e.id !== meId && (
+              <ContentMenuButton
+                target={{ type: "user", id: String(e.id), noun: "profile", authorName: firstName(e.name), authorId: e.id }}
+                color={C.sub}
+                style={s.podMenu}
+              />
+            )}
             {big ? <Icon name="trophy" size={20} color={metal[1]} style={{ marginBottom: 4 }} /> : null}
             <Avatar person={e} size={big ? 62 : 50} ring={metal[1]} />
             <Text style={[s.podName, { color: C.text }]} numberOfLines={1}>{e.id === meId ? "You" : firstName(e.name)}</Text>
@@ -93,6 +102,12 @@ function RankRow({ e, rank, mine, period, C }: { e: LeaderboardEntry; rank: numb
         <Text style={[s.level, { color: C.sub }]} numberOfLines={1}>{lvl.name}</Text>
       </View>
       <Text style={[s.pts, { color: mine ? ORANGE : C.text }]}>{e.points.toLocaleString()}</Text>
+      {!mine && (
+        <ContentMenuButton
+          target={{ type: "user", id: String(e.id), noun: "profile", authorName: firstName(e.name), authorId: e.id }}
+          color={C.sub}
+        />
+      )}
     </View>
   );
 }
@@ -102,6 +117,8 @@ export default function LeaderboardScreen() {
   const C = makeC(dark);
   const insets = useSafeAreaInsets();
   const user = useAuthStore((st) => st.user);
+  const blockedIds = useModerationStore((st) => st.blockedUserIds);
+  const moderationVersion = useModerationStore((st) => st.version);
   const stats = useContributionStore((st) => st.stats);
 
   const [tab, setTab] = useState<Tab>(user ? "league" : "weekly");
@@ -133,8 +150,13 @@ export default function LeaderboardScreen() {
     setRefreshing(false);
   };
 
+  // After a block, load the boards again (the API leaves blocked riders out).
+  useEffect(() => {
+    if (moderationVersion) setBoards({});
+  }, [moderationVersion]);
+
   const board = boards[period];
-  const data = board?.data ?? [];
+  const data = (board?.data ?? []).filter((e) => !blockedIds[e.id]);
   const weekly = period === "weekly";
   // Older APIs don't send `me`: the profile's rank stands in.
   const me: Standing | null =
@@ -256,6 +278,7 @@ const s = StyleSheet.create({
   podiumCard: { marginHorizontal: 14, marginTop: 12, borderRadius: 22, paddingTop: 18, paddingHorizontal: 10, overflow: "hidden" },
   podium: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
   podItem: { flex: 1, alignItems: "center" },
+  podMenu: { position: "absolute", top: 0, right: 4, zIndex: 1 },
   podName: { fontSize: 13.5, fontWeight: "800", marginTop: 6, maxWidth: "100%" },
   podPts: { fontSize: 12, fontWeight: "600", marginBottom: 8 },
   step: { width: "100%", borderTopLeftRadius: 12, borderTopRightRadius: 12, alignItems: "center", justifyContent: "center" },

@@ -384,6 +384,16 @@ export default function Privacy() {
           />
         </Section>
 
+        <Section title="COMMUNITY" note="Report or block from the ⋯ next to a review, photo, report or name." C={C}>
+          <Row
+            C={C}
+            icon="ban"
+            label="Blocked riders"
+            desc="Whose reviews, photos and reports you don't see."
+            onPress={() => router.push("/(account)/blocked" as any)}
+          />
+        </Section>
+
         <Section title="YOUR DATA" C={C}>
           <Row
             C={C}

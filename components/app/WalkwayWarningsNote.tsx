@@ -8,6 +8,8 @@ import { StyleSheet, Text, View } from "react-native";
 import { ReportTypeIcon } from "@/components/icons/ReportTypeIcon";
 import { walkwaySticker } from "@/components/icons/reportIcons";
 import type { RouteSegment, WalkwayWarning } from "@/services/route";
+import { ContentMenuButton } from "@/components/moderation/ContentMenuButton";
+import { useIsHidden } from "@/store/moderationStore";
 
 export function walkwayWarnings(segments: RouteSegment[] | undefined): (WalkwayWarning & { toName?: string })[] {
   const out: (WalkwayWarning & { toName?: string })[] = [];
@@ -23,7 +25,9 @@ export function walkwayWarnings(segments: RouteSegment[] | undefined): (WalkwayW
 }
 
 export default function WalkwayWarningsNote({ segments, dark, max = 2 }: { segments: RouteSegment[] | undefined; dark: boolean; max?: number }) {
-  const list = walkwayWarnings(segments);
+  const isHidden = useIsHidden();
+  // Not the ones the rider reported, or whose author they blocked.
+  const list = walkwayWarnings(segments).filter((w) => !isHidden("walkway_report", w.id));
   if (!list.length) return null;
   const sub = dark ? "#A1A1AA" : "#6B7280";
   const text = dark ? "#F4F4F5" : "#111827";
@@ -46,6 +50,7 @@ export default function WalkwayWarningsNote({ segments, dark, max = 2 }: { segme
               </Text>
             )}
           </View>
+          <ContentMenuButton target={{ type: "walkway_report", id: String(w.id), noun: "report" }} color={sub} />
         </View>
       ))}
       {list.length > max && <Text style={[s.sub, { color: sub }]}>and {list.length - max} more on the way</Text>}

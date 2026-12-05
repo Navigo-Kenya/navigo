@@ -162,6 +162,8 @@ export interface LeagueMember {
   points: number;
   level: number;
   me: boolean;
+  /** A rider the viewer blocked: their place stays, without name or photo. */
+  blocked?: boolean;
 }
 
 /** Where you stand in your group, and what it takes to move. */
