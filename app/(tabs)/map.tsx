@@ -24,6 +24,8 @@ import { RouteOverlay }          from "@/components/map/RouteOverlay";
 import { SaveWall }              from "@/components/map/SaveWall";
 import { DestinationPin }        from "@/components/map/RouteMarkers";
 import { DEFAULT_REGION }        from "@/components/map/types";
+import { useOnboardingStore }   from "@/store/onboardingStore";
+import { startCenter }          from "@/utils/areas";
 import type { IntermediateStop } from "@/components/map/types";
 import JourneyDetailsSheet       from "@/components/app/JourneyDetailsSheet";
 import MapFloatingUI             from "@/components/app/MapFloatingUI";
@@ -199,6 +201,11 @@ export default function MapScreen() {
   const [corridorData, setCorridorData] = useState<RouteCorridorResponse | null>(null);
   const [corridorLoading, setCorridorLoading] = useState(false);
   const [corridorDir, setCorridorDir] = useState<"0" | "1">("0");
+
+  // Where the map opens before it knows where you are: the area picked at
+  // first run (get-started), else Nairobi. Read once: the camera's default.
+  const [startAt] = useState(() =>
+    startCenter(useOnboardingStore.getState().area, { lat: DEFAULT_REGION.latitude, lng: DEFAULT_REGION.longitude }));
 
   const activeJourney = useJourneyStore((s) => s.activeJourney);
   const setJourney    = useJourneyStore((s) => s.setJourney);
@@ -1639,7 +1646,7 @@ export default function MapScreen() {
           ref={cameraRef}
           maxZoomLevel={19.5}
           defaultSettings={{
-            centerCoordinate: [DEFAULT_REGION.longitude, DEFAULT_REGION.latitude],
+            centerCoordinate: [startAt.lng, startAt.lat],
             zoomLevel: 13,
           }}
           followUserLocation={nativeFollowActive}
