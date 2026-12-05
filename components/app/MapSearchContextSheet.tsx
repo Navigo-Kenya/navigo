@@ -556,14 +556,18 @@ function PlaceSheet({ place: base, onFocusCoords, onGoInside, userLat, userLng }
             />
           )}
           {g && (
-            // Google Maps Platform terms: attribute Places content.
+            // Required by the Google Maps Platform terms when its place details
+            // or photos show without a Google map: the words "Google Maps",
+            // unchanged and untranslated, 12-16 pt, grey #5E5E5E (white on dark),
+            // in the same block as the details. Photo authors are credited on
+            // each photo (PhotoTile).
             <View style={s.googleRow}>
-              <Text style={[s.googleText, { color: C.sub }]}>Details and photos from Google</Text>
-              {!!g.maps_url && (
-                <PressableScale onPress={() => Linking.openURL(g.maps_url!).catch(() => {})} hitSlop={8}>
-                  <Text style={[s.googleText, { color: BLUE, fontWeight: "700" }]}>Open in Google Maps</Text>
-                </PressableScale>
-              )}
+              <Text
+                style={[s.googleText, { color: dark ? "#FFFFFF" : "#5E5E5E" }]}
+                accessibilityLabel="Google Maps"
+              >
+                Google Maps
+              </Text>
             </View>
           )}
         </View>
@@ -867,8 +871,8 @@ const s = StyleSheet.create({
   hoursLine: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
   hoursDay: { fontSize: 13 },
   hoursTime: { fontSize: 13, textAlign: "right", flexShrink: 1 },
-  googleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 12, gap: 8 },
-  googleText: { fontSize: 11.5 },
+  googleRow: { flexDirection: "row", alignItems: "center", paddingVertical: 12 },
+  googleText: { fontSize: 12, fontWeight: "400" },
   skelDot: { width: 18, height: 18, borderRadius: 9 },
   placeActions: { justifyContent: "space-around", paddingHorizontal: 18, paddingTop: 16 },
 
