@@ -1,5 +1,6 @@
 // app/(tabs)/map.tsx
 import { IntermStopInfoCard }    from "@/components/map/IntermStopInfoCard";
+import { KENYA_MAP_LIMITS } from "@/constants/mapLimits";
 import { MapLayersSheet }        from "@/components/map/MapLayersSheet";
 import { PoiLayer, type TappedPoi } from "@/components/map/PoiLayer";
 import { poiCategoryMeta }       from "@/components/icons/poiCategories";
@@ -1703,6 +1704,7 @@ export default function MapScreen() {
       >
         <MapboxCamera
           ref={cameraRef}
+          {...KENYA_MAP_LIMITS}
           maxZoomLevel={19.5}
           defaultSettings={{
             centerCoordinate: [startAt.lng, startAt.lat],

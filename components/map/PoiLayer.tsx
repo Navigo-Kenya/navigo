@@ -14,7 +14,7 @@ import {
   SymbolLayer,
   VectorSource,
 } from "@rnmapbox/maps";
-import { BASE_URL } from "@/services/apiClient";
+import { poiTileUrl, usePoiTileVersion } from "@/hooks/usePoiTileVersion";
 import { POI_CATEGORIES, POI_CATEGORY_KEYS } from "@/components/icons/poiCategories";
 
 const NativeVectorSource = VectorSource as unknown as React.ComponentType<any>;
@@ -105,6 +105,7 @@ export const PoiLayer = memo(function PoiLayer({
   dark,
   onPress,
 }: Props) {
+  const tileVersion = usePoiTileVersion();
   const filter = useMemo(() => {
     if (navigating) {
       // Journey landmarks are drawn (named) by JourneyLandmarksLayer.
@@ -154,8 +155,11 @@ export const PoiLayer = memo(function PoiLayer({
         <>
           <NativeImages images={POI_IMAGES} />
           <NativeVectorSource
+            // A new places version is a new source: its tile URLs change, so
+            // nothing cached from before is shown (hooks/usePoiTileVersion).
+            key={`pois-${tileVersion ?? "none"}`}
             id="navigo-pois"
-            tileUrlTemplates={[`${BASE_URL}/tiles/pois/{z}/{x}/{y}.pbf`]}
+            tileUrlTemplates={[poiTileUrl(tileVersion)]}
             minZoomLevel={11}
             maxZoomLevel={17}
             hitbox={{ width: 26, height: 26 }}

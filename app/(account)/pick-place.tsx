@@ -8,6 +8,7 @@
 //      further, it takes the street address under it). "Set as Home".
 // Mapbox, like every other map in the app.
 import { MapService } from "@/services/map";
+import { KENYA_MAP_LIMITS } from "@/constants/mapLimits";
 import { distanceM, formatDistance } from "@/services/exploreSearch";
 import { hereWithoutAsking, type LatLng } from "@/services/here";
 import { useSavedStore } from "@/store/savedStore";
@@ -275,7 +276,7 @@ export default function PickPlaceScreen() {
             if (Number.isFinite(lat) && Number.isFinite(lng)) setCenter({ lat, lng });
           }}
         >
-          <MapboxCamera ref={cameraRef} defaultSettings={{ centerCoordinate: [confirm.start.lng, confirm.start.lat], zoomLevel: 17.5 }} />
+          <MapboxCamera ref={cameraRef} {...KENYA_MAP_LIMITS} defaultSettings={{ centerCoordinate: [confirm.start.lng, confirm.start.lat], zoomLevel: 17.5 }} />
         </MapboxMapView>
 
         {/* The pin: the map moves under it. */}

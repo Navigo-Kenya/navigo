@@ -4,6 +4,7 @@
 // (where a stop really is, a stage that's missing). The locate button
 // jumps to where the rider stands. Used by StopEditForm and NewStopForm.
 import React, { forwardRef, useImperativeHandle, useRef, useState } from "react";
+import { KENYA_MAP_LIMITS } from "@/constants/mapLimits";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View, useColorScheme } from "react-native";
 import * as Location from "expo-location";
 import { Camera as MapboxCamera, MapView as MapboxMapView } from "@rnmapbox/maps";
@@ -71,7 +72,7 @@ export const PinMapBox = forwardRef<
           if (Number.isFinite(lat) && Number.isFinite(lng)) onMove({ lat, lng });
         }}
       >
-        <MapboxCamera ref={cameraRef} defaultSettings={{ centerCoordinate: [initial.lng, initial.lat], zoomLevel: zoom }} />
+        <MapboxCamera ref={cameraRef} {...KENYA_MAP_LIMITS} defaultSettings={{ centerCoordinate: [initial.lng, initial.lat], zoomLevel: zoom }} />
       </MapboxMapView>
       {/* Fixed pin: the map moves under it. */}
       <View pointerEvents="none" style={s.pinWrap}>
