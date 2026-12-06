@@ -133,6 +133,9 @@ export function poiCategoryOf(
   if (/church|mosque|temple|worship|cathedral/.test(l)) return "worship";
   if (/police|polisi/.test(l)) return "police";
   if (/government|county|embassy|court|ministry|huduma/.test(l)) return "government";
+  // Workplaces: a head office or HQ, office towers and parks; factories and godowns.
+  if (/head\s*office|headquarters|\bhq\b|office (tower|park|block|building)|business park|co-?working/.test(l)) return "office";
+  if (/factory|industr|manufactur|warehouse|godown|\bepz\b/.test(l)) return "industry";
   if (/parking/.test(l)) return "parking";
   if (/park|garden|nature|forest|reserve/.test(l)) return "park";
   if (/cinema|movie|theat|music|casino|entertain/.test(l)) return "entertainment";

@@ -33,6 +33,8 @@ export const POI_CATEGORIES: Record<PoiCategory, { label: string; color: string 
   residential: { label: "Residential", color: "#B45309" },
   parking:    { label: "Parking",    color: "#0284C7" },
   shopping:   { label: "Shopping",   color: "#A855F7" },
+  office:     { label: "Offices",    color: "#3730A3" },
+  industry:   { label: "Industry",   color: "#7C2D12" },
   services:   { label: "Services",   color: "#6B7280" },
 };
 

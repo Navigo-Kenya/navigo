@@ -46,6 +46,8 @@ const POI_IMAGES = {
   "poi-ngo":        require("@/assets/images/pois/poi-ngo.png"),
   "poi-military":   require("@/assets/images/pois/poi-military.png"),
   "poi-residential": require("@/assets/images/pois/poi-residential.png"),
+  "poi-office":     require("@/assets/images/pois/poi-office.png"),
+  "poi-industry":   require("@/assets/images/pois/poi-industry.png"),
   "poi-parking":    require("@/assets/images/pois/poi-parking.png"),
   "poi-shopping":   require("@/assets/images/pois/poi-shopping.png"),
   "poi-services":   require("@/assets/images/pois/poi-services.png"),
