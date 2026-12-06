@@ -116,12 +116,10 @@ export default function GetStarted() {
     <View style={[st.fill, { backgroundColor: C.bg, paddingTop: insets.top + 10 }]}>
       {/* Top bar: logo, progress, sign in */}
       <View style={st.topBar}>
-        <Image
-          source={dark ? require("@/assets/images/logo-white.png") : require("@/assets/images/logo.png")}
-          style={st.logo}
-          resizeMode="contain"
-          accessibilityLabel="Navigo"
-        />
+        <View style={st.brand} accessible accessibilityRole="image" accessibilityLabel="Navigo">
+          <Image source={require("@/assets/images/logo-mark.png")} style={st.logo} resizeMode="contain" />
+          <Text style={[st.brandName, { color: C.text }]}>Navigo</Text>
+        </View>
         <View style={st.dots} accessibilityLabel={`Step ${dotIndex + 1} of ${DOTS.length}`}>
           {DOTS.map((d, i) => (
             <View key={d} style={[st.dot, { backgroundColor: i <= dotIndex ? ORANGE : C.dot, width: i === dotIndex ? 18 : 6 }]} />
@@ -361,7 +359,9 @@ const st = StyleSheet.create({
   fill: { flex: 1 },
   flex: { flex: 1 },
   topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 24, height: 40 },
-  logo: { width: 96, height: 28 },
+  brand: { flexDirection: "row", alignItems: "center", gap: 6 },
+  logo: { width: 26, height: 24 },
+  brandName: { fontSize: 19, fontWeight: "800", letterSpacing: -0.4 },
   dots: { flexDirection: "row", alignItems: "center", gap: 5 },
   dot: { height: 6, borderRadius: 3 },
   signIn: { fontSize: 15, fontWeight: "600" },
