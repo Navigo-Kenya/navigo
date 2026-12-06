@@ -35,6 +35,8 @@ let mod: {
   startActivity(destination: string, initialState: NavActivityState): Promise<boolean>;
   updateActivity(state: NavActivityState): Promise<boolean>;
   endActivity(): Promise<boolean>;
+  /** Why the last start failed (older builds don't have it). */
+  lastError?(): string | null;
 } | null = null;
 
 if (Platform.OS === "ios") {
@@ -43,6 +45,17 @@ if (Platform.OS === "ios") {
   } catch {
     // Not in this build (Expo Go, or a build without the module).
   }
+}
+
+/**
+ * Why there's no Live Activity, in words for the log: the module missing from
+ * the build, Live Activities switched off, or ActivityKit's own error.
+ */
+export function liveActivityProblem(): string {
+  if (Platform.OS !== "ios") return "not iOS";
+  if (!mod) return "the NavigoLiveActivity native module isn't in this build (rebuild the dev client after prebuild)";
+  if (!mod.isSupported()) return "Live Activities are off for Navigo (Settings > Navigo > Live Activities), or iOS is older than 16.2";
+  return mod.lastError?.() ?? "unknown (no error from ActivityKit)";
 }
 
 /** True on iOS 16.2+ with Live Activities allowed, when the native module is in the build. */

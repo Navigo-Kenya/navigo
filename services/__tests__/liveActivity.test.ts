@@ -1,6 +1,7 @@
 // The journey on the lock screen: what each moment reads as (services/liveActivity, activityContent).
 jest.mock("navigo-live-activity", () => ({
   isLiveActivitySupported: () => false,
+  liveActivityProblem: () => "not in tests",
   startNavActivity: jest.fn(async () => false),
   updateNavActivity: jest.fn(async () => false),
   stopNavActivity: jest.fn(async () => false),
