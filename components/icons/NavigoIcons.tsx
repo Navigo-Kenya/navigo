@@ -29,6 +29,7 @@ const DRAWINGS: Record<string, Part[]> = {
   "government": [{"d":"M3 9.2 12 4.2l9 5Z","k":"shape"},{"d":"M6 11.6v6.4M10 11.6v6.4M14 11.6v6.4M18 11.6v6.4M3.4 20.2h17.2","k":"line"}],
   "grocery": [{"d":"M3.5 9.5h17l-1.7 9a2 2 0 0 1-2 1.6H7.2a2 2 0 0 1-2-1.6Z","k":"shape"},{"d":"M8 9.5 11 4M16 9.5 13 4M9.5 13v3.6M14.5 13v3.6","k":"line"}],
   "hospital": [{"d":"M8.2 3.6h7.6a4.6 4.6 0 0 1 4.6 4.6v7.6a4.6 4.6 0 0 1 -4.6 4.6h-7.6a4.6 4.6 0 0 1 -4.6 -4.6v-7.6a4.6 4.6 0 0 1 4.6 -4.6Z","k":"shape"},{"d":"M12 8v8M8 12h8","k":"line","w":2.4}],
+  "industry": [{"d":"M3.6 20.4v-9l4.8 2.8v-2.8l4.8 2.8V9.6h2V4.4h2.8v5.2h2.4v10.8Z","k":"shape"},{"d":"M2.8 20.4h18.4M6.4 17.4h1.8M10.6 17.4h1.8M14.8 17.4h1.8","k":"line"}],
   "institution": [{"d":"M4.6 20.2v-9.4h14.8v9.4Z","k":"shape"},{"d":"M3.4 20.2h17.2M8 13.6v3.8M12 13.6v3.8M16 13.6v3.8M12 10.8V3.6","k":"line"},{"d":"M12 3.6h5.2l-1.3 1.7 1.3 1.7H12Z","k":"solid","c":"accent"}],
   "lodging": [{"d":"M11 14v-3.6h6.6a3.4 3.4 0 0 1 3.4 3.4v.2Z","k":"shape"},{"d":"M6.3 10.4h1.8a1.1 1.1 0 0 1 1.1 1.1v1a1.1 1.1 0 0 1 -1.1 1.1h-1.8a1.1 1.1 0 0 1 -1.1 -1.1v-1a1.1 1.1 0 0 1 1.1 -1.1Z","k":"shape"},{"d":"M3 6.5v12.5M3 14h18v5","k":"line"}],
   "mall": [{"d":"M5 8.5h14l-1.1 11a2 2 0 0 1-2 1.8H8.1a2 2 0 0 1-2-1.8Z","k":"shape"},{"d":"M9 10.5V7.2a3 3 0 0 1 6 0v3.3","k":"line"}],
@@ -37,6 +38,7 @@ const DRAWINGS: Record<string, Part[]> = {
   "military": [{"d":"M12 3.4 19 6v5.4c0 4.3-2.9 7.6-7 8.9-4.1-1.3-7-4.6-7-8.9V6Z","k":"shape"},{"d":"m12 8.2 1.1 2.3 2.5.3-1.8 1.7.5 2.5L12 13.8l-2.3 1.2.5-2.5-1.8-1.7 2.5-.3Z","k":"line","w":1.5}],
   "ngo": [{"d":"M12 12.8c-2.7-1.9-4.5-3.5-4.5-5.6a2.35 2.35 0 0 1 4.5-1 2.35 2.35 0 0 1 4.5 1c0 2.1-1.8 3.7-4.5 5.6Z","k":"shape"},{"d":"M3.4 14.8h3.2l3.4 1.4h3.6a1.4 1.4 0 0 1 0 2.8H9.8M13.6 19l5.4-2.2a1.5 1.5 0 0 1 1.6 2.4l-5 3H6.6l-3.2-1.6","k":"line"}],
   "nightlife": [{"d":"M5 4.5h14l-7 7.8Z","k":"shape"},{"d":"M12 12.3v7.2M8.4 20h7.2M15.8 3l1.6-1.2","k":"line"}],
+  "office": [{"d":"M10 20.4V4.6a1.2 1.2 0 0 1 1.2-1.2h6.6a1.2 1.2 0 0 1 1.2 1.2v15.8Z","k":"shape"},{"d":"M4.6 20.4v-9.2a1.2 1.2 0 0 1 1.2-1.2H10v10.4Z","k":"shape"},{"d":"M3.4 20.4h17.2M13 6.8v10.4M16 6.8v10.4M6.8 13.4h1.4M6.8 16.8h1.4","k":"line"}],
   "park": [{"d":"M12 3.6c3.2 0 5.7 2.5 5.7 5.6a5.6 5.6 0 0 1-5.7 5.5 5.6 5.6 0 0 1-5.7-5.5c0-3.1 2.5-5.6 5.7-5.6Z","k":"shape"},{"d":"M12 14.7v5.7M8.9 20.4h6.2M12 12.3l2.2-2","k":"line"}],
   "parking": [{"d":"M8.2 3.6h7.6a4.6 4.6 0 0 1 4.6 4.6v7.6a4.6 4.6 0 0 1 -4.6 4.6h-7.6a4.6 4.6 0 0 1 -4.6 -4.6v-7.6a4.6 4.6 0 0 1 4.6 -4.6Z","k":"shape"},{"d":"M9.6 17V7.4h3.1a2.9 2.9 0 0 1 0 5.8H9.6","k":"line","w":2.2}],
   "pharmacy": [{"d":"M10.4 4.9a4.6 4.6 0 0 1 6.5 6.5l-6.1 6.1a4.6 4.6 0 0 1-6.5-6.5Z","k":"line"},{"d":"M10.4 4.9a4.6 4.6 0 0 1 6.5 6.5L13.8 14.5 7.3 8Z","k":"solid","fo":0.32},{"d":"m7.4 8.1 6.5 6.5","k":"line"}],
@@ -107,8 +109,8 @@ export function StopTypeGlyph({ category, color = "#FFFFFF", size = 18 }: Partia
 // ─── POI categories (map markers) ────────────────────────────────────────────
 // Keys match the API's config/pois.php categories.
 
-export type PoiCategory = "health" | "fuel" | "lodging" | "mall" | "attraction" | "park" | "entertainment" | "sport" | "food" | "cafe" | "nightlife" | "grocery" | "pharmacy" | "bank" | "education" | "worship" | "government" | "police" | "institution" | "ngo" | "military" | "residential" | "parking" | "shopping" | "services";
-const POI: Record<PoiCategory, string> = {"health":"hospital","fuel":"gas","lodging":"lodging","mall":"mall","attraction":"attraction","park":"park","entertainment":"entertainment","sport":"sport","food":"restaurant","cafe":"cafe","nightlife":"nightlife","grocery":"grocery","pharmacy":"pharmacy","bank":"atm","education":"education","worship":"worship","government":"government","police":"police","institution":"institution","ngo":"ngo","military":"military","residential":"residential","parking":"parking","shopping":"store","services":"services"};
+export type PoiCategory = "health" | "fuel" | "lodging" | "mall" | "attraction" | "park" | "entertainment" | "sport" | "food" | "cafe" | "nightlife" | "grocery" | "pharmacy" | "bank" | "education" | "worship" | "government" | "police" | "institution" | "ngo" | "military" | "residential" | "office" | "industry" | "parking" | "shopping" | "services";
+const POI: Record<PoiCategory, string> = {"health":"hospital","fuel":"gas","lodging":"lodging","mall":"mall","attraction":"attraction","park":"park","entertainment":"entertainment","sport":"sport","food":"restaurant","cafe":"cafe","nightlife":"nightlife","grocery":"grocery","pharmacy":"pharmacy","bank":"atm","education":"education","worship":"worship","government":"government","police":"police","institution":"institution","ngo":"ngo","military":"military","residential":"residential","office":"office","industry":"industry","parking":"parking","shopping":"store","services":"services"};
 
 /** Glyph for a POI category. White on a coloured badge by default. */
 export function PoiCategoryGlyph({ category, color = "#FFFFFF", size = 16 }: Partial<IconProps> & { category: string }) {
