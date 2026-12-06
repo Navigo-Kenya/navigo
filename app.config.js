@@ -16,7 +16,7 @@ module.exports = {
     slug: "navigo",
     version: "1.0.0",
     orientation: "portrait",
-    icon: "./assets/images/navigo.png",
+    icon: "./assets/images/app-icon.png",
     scheme: "navigo",
     userInterfaceStyle: "automatic",
     newArchEnabled: true,
@@ -78,10 +78,11 @@ module.exports = {
           apiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || "",
         },
       },
+      // A dark ground behind the logo, never transparent (scripts/make-icons.py).
       adaptiveIcon: {
-        backgroundColor: "#E6F4FE", 
-        foregroundImage: "./assets/images/navigo-android.png",
-        monochromeImage: "./assets/images/navigo-monochrome.png",
+        backgroundColor: "#0F0F10",
+        foregroundImage: "./assets/images/android-icon-foreground.png",
+        monochromeImage: "./assets/images/android-icon-monochrome.png",
       },
       edgeToEdgeEnabled: true,
       predictiveBackGestureEnabled: false,
@@ -165,7 +166,8 @@ module.exports = {
       [
         "expo-notifications",
         {
-          icon: "./assets/images/navigo.png",
+          // Android draws only the alpha: a white silhouette, tinted orange.
+          icon: "./assets/images/notification-icon.png",
           color: "#FF6F00",
           iosDisplayInForeground: true,
         },
