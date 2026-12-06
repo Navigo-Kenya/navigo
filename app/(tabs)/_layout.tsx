@@ -23,9 +23,10 @@ import { useJourneyStore } from "@/store/journeyStore";
 import { useMapIntentStore } from "@/store/mapIntentStore";
 import { useExploreSearchStore } from "@/store/exploreSearchStore";
 import GuestWall from "@/components/app/GuestWall";
-import Profile from "./profile";
+import Profile from "@/components/app/ProfileScreen";
 import FavoriteScreen from "./favorite";
-import ContributeScreen from "./contribution";
+import ContributeScreen from "@/components/app/ContributeScreen";
+import { useTabSheetStore } from "@/store/tabSheetStore";
 import TransitSheet from "@/components/transit/TransitSheet";
 import { Icon } from "@/components/icons/Icon";
 
@@ -363,6 +364,15 @@ export default function TabsLayout() {
     setOpenSheet(null);
     setActiveTab("explore");
   };
+
+  // A link to Contribute or Profile (a notification): its sheet, over the map.
+  const sheetAsk = useTabSheetStore((s) => s.at);
+  useEffect(() => {
+    const sheet = useTabSheetStore.getState().requested;
+    if (!sheet) return;
+    setActiveTab(sheet);
+    setOpenSheet(sheet);
+  }, [sheetAsk]);
 
   // The map was asked to show a stop, a line or a place (from the Transit
   // tab, a saved place): the tab sheet makes way for it.

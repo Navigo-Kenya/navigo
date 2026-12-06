@@ -18,11 +18,13 @@ import { SocialButtons } from "@/components/auth/SocialButtons";
 import { AuthService } from "@/services/auth";
 import { useAuthStore, type AuthUser } from "@/store/authStore";
 import { Icon } from "@/components/icons/Icon";
+import { useLeaveAuth } from "@/hooks/useLeaveAuth";
 
 export default function Login() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { setAuth } = useAuthStore();
+  const { leave, continueAsGuest } = useLeaveAuth();
   const dark = useColorScheme() === "dark";
 
   const [email, setEmail]       = useState("");
@@ -83,7 +85,7 @@ export default function Login() {
         showsVerticalScrollIndicator={false}
       >
         {/* Back */}
-        <Pressable onPress={() => router.back()} style={styles.back}>
+        <Pressable onPress={leave} style={styles.back} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
           <View style={[styles.backBtn, { backgroundColor: C.inputBg }]}>
             <Icon name="arrow-back" size={20} color={C.text} />
           </View>
@@ -93,7 +95,7 @@ export default function Login() {
         <View style={styles.header}>
           <Text style={[styles.title, { color: C.text }]}>Welcome back</Text>
           <Text style={[styles.subtitle, { color: C.textSub }]}>
-            Sign in to continue navigating Nairobi.
+            Sign in to save places, contribute and earn points.
           </Text>
         </View>
 
@@ -195,11 +197,16 @@ export default function Login() {
 
         {/* Footer */}
         <View style={styles.footer}>
-          <Text style={[styles.footerText, { color: C.textSub }]}>Don't have an account? </Text>
+          <Text style={[styles.footerText, { color: C.textSub }]}>Don&apos;t have an account? </Text>
           <Pressable onPress={() => router.replace("/(auth)/register")}>
             <Text style={[styles.link, { color: C.accent }]}>Create one</Text>
           </Pressable>
         </View>
+
+        {/* Navigo works without an account: never a dead end. */}
+        <Pressable onPress={continueAsGuest} style={styles.guest} hitSlop={8} accessibilityRole="button">
+          <Text style={[styles.guestText, { color: C.textSub }]}>Continue without an account</Text>
+        </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -286,5 +293,7 @@ const styles = StyleSheet.create({
   btnDisabled: { opacity: 0.55 },
   footer:      { flexDirection: "row", justifyContent: "center" },
   footerText:  { fontSize: 14 },
+  guest:       { alignSelf: "center", paddingVertical: 6 },
+  guestText:   { fontSize: 14, fontWeight: "600", textDecorationLine: "underline" },
   link:        { fontSize: 14, fontWeight: "600" },
 });

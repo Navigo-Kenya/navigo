@@ -89,7 +89,7 @@ export default function ForgotPassword() {
         showsVerticalScrollIndicator={false}
       >
         <Pressable
-          onPress={() => (step === "reset" ? setStep("email") : router.back())}
+          onPress={() => (step === "reset" ? setStep("email") : router.canGoBack() ? router.back() : router.replace("/(auth)/login"))}
           style={styles.back}
         >
           <View style={[styles.backBtn, { backgroundColor: C.inputBg }]}>
