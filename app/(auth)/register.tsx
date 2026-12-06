@@ -24,11 +24,13 @@ import {
 import { AuthService } from "@/services/auth";
 import { useAuthStore, type AuthUser } from "@/store/authStore";
 import { Icon } from "@/components/icons/Icon";
+import { useLeaveAuth } from "@/hooks/useLeaveAuth";
 
 export default function Register() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { setAuth } = useAuthStore();
+  const { leave, continueAsGuest } = useLeaveAuth();
   const dark = useColorScheme() === "dark";
 
   const [name, setName] = useState("");
@@ -105,7 +107,7 @@ export default function Register() {
         showsVerticalScrollIndicator={false}
       >
         {/* Back */}
-        <Pressable onPress={() => router.back()} style={styles.back}>
+        <Pressable onPress={leave} style={styles.back} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
           <View style={[styles.backBtn, { backgroundColor: C.inputBg }]}>
             <Icon name="arrow-back" size={20} color={C.text} />
           </View>
@@ -251,6 +253,11 @@ export default function Register() {
             <Text style={[styles.link, { color: C.accent }]}>Sign in</Text>
           </Pressable>
         </View>
+
+        {/* Navigo works without an account: never a dead end. */}
+        <Pressable onPress={continueAsGuest} style={styles.guest} hitSlop={8} accessibilityRole="button">
+          <Text style={[styles.guestText, { color: C.textSub }]}>Continue without an account</Text>
+        </Pressable>
       </ScrollView>
 
       <CountryPickerModal
@@ -387,5 +394,7 @@ const styles = StyleSheet.create({
   btnDisabled: { opacity: 0.55 },
   footer:      { flexDirection: "row", justifyContent: "center" },
   footerText:  { fontSize: 14 },
+  guest:       { alignSelf: "center", paddingVertical: 6 },
+  guestText:   { fontSize: 14, fontWeight: "600", textDecorationLine: "underline" },
   link:        { fontSize: 14, fontWeight: "600" },
 });
