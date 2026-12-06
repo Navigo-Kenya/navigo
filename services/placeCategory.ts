@@ -35,7 +35,7 @@ const GOOGLE_TYPE: Record<string, PoiCategory> = {
   church: "worship", mosque: "worship", hindu_temple: "worship", synagogue: "worship",
   place_of_worship: "worship",
   city_hall: "government", courthouse: "government", embassy: "government",
-  local_government_office: "government", police: "government", post_office: "government",
+  local_government_office: "government", police: "police", post_office: "government",
   fire_station: "government",
   parking: "parking",
   park: "park", natural_feature: "park",
@@ -131,7 +131,8 @@ export function poiCategoryOf(
   if (/bank|atm|sacco|mpesa|m-pesa|forex/.test(l)) return "bank";
   if (/school|universit|college|library|academy/.test(l)) return "education";
   if (/church|mosque|temple|worship|cathedral/.test(l)) return "worship";
-  if (/government|county|police|embassy|court|ministry|huduma/.test(l)) return "government";
+  if (/police|polisi/.test(l)) return "police";
+  if (/government|county|embassy|court|ministry|huduma/.test(l)) return "government";
   if (/parking/.test(l)) return "parking";
   if (/park|garden|nature|forest|reserve/.test(l)) return "park";
   if (/cinema|movie|theat|music|casino|entertain/.test(l)) return "entertainment";

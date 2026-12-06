@@ -41,6 +41,7 @@ const POI_IMAGES = {
   "poi-education":  require("@/assets/images/pois/poi-education.png"),
   "poi-worship":    require("@/assets/images/pois/poi-worship.png"),
   "poi-government": require("@/assets/images/pois/poi-government.png"),
+  "poi-police":     require("@/assets/images/pois/poi-police.png"),
   "poi-institution": require("@/assets/images/pois/poi-institution.png"),
   "poi-ngo":        require("@/assets/images/pois/poi-ngo.png"),
   "poi-military":   require("@/assets/images/pois/poi-military.png"),

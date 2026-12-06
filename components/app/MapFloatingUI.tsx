@@ -95,6 +95,7 @@ export const QUICK_CATEGORIES: readonly {
   { key: "school",        poi: "education",     label: "Schools",       color: "#4F46E5" },
   { key: "worship",       poi: "worship",       label: "Worship",       color: "#64748B" },
   { key: "government",    poi: "government",    label: "Government",    color: "#475569" },
+  { key: "police",        poi: "police",        label: "Police",        color: "#1E40AF" },
 ];
 
 /** Camera moved this far from the last category search: offer "Search this area". */
