@@ -5,23 +5,16 @@
 //     ours and Google's (attributed, never blended into one number);
 //   - "Getting there" first: the gate, the drop-off point, the gate rules,
 //     what no other map tells you; then the other details by section;
-//   - the price list ("Rooms", "Menu", "Courses");
-//   - our reviews, with "Write a review" and "Add a photo".
-// Only what's filled in is shown: an empty section never appears.
+//   - the price list ("Rooms", "Menu", "Courses").
+// Reviews and photos have their own tabs in the place sheet (PlaceReviewsTab,
+// the add-photo screen). Only what's filled in is shown: an empty section
+// never appears.
 import React, { useState } from "react";
-import { Alert, StyleSheet, Text, View, useColorScheme } from "react-native";
+import { StyleSheet, Text, View, useColorScheme } from "react-native";
 import * as Haptics from "expo-haptics";
-import * as ImagePicker from "expo-image-picker";
-import { useRouter } from "expo-router";
-import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@/components/icons/Icon";
 import { PressableScale } from "@/components/ui/PressableScale";
-import { useAuthStore } from "@/store/authStore";
-import { showReward } from "@/store/rewardStore";
-import { uploadPlacePhoto, type NavigoPlace, type PlaceType } from "@/services/places";
-import PlaceReviewSheet from "./PlaceReviewSheet";
-import { ContentMenuButton } from "@/components/moderation/ContentMenuButton";
-import { useIsHidden } from "@/store/moderationStore";
+import type { NavigoPlace, PlaceType } from "@/services/places";
 
 const ORANGE = "#FF6F00";
 const AMBER = "#F59E0B";
@@ -56,61 +49,17 @@ export function PlaceRatings({ navigo, google }: { navigo: NavigoPlace["rating"]
 }
 
 export default function PlaceNavigoContent({
-  type, id, name, content, detailsOnly = false,
+  content, detailsOnly = false,
 }: { type: PlaceType; id: string; name: string; content: NavigoPlace; detailsOnly?: boolean }) {
   const C = palette(useColorScheme() === "dark");
-  const router = useRouter();
-  const qc = useQueryClient();
-  const isAuthenticated = useAuthStore((st) => st.isAuthenticated);
-  const meId = useAuthStore((st) => st.user?.id);
-  const isHidden = useIsHidden();
   const [allDetails, setAllDetails] = useState(false);
   const [allPrices, setAllPrices] = useState(false);
-  const [reviewOpen, setReviewOpen] = useState(false);
-  const [uploading, setUploading] = useState(false);
 
   const arrival = content.sections.find((x) => x.key === "arrival");
   const others = content.sections.filter((x) => x.key !== "arrival");
   const shownOthers = allDetails ? others : others.slice(0, 1);
   const priceItems = (content.offerings?.sections ?? []).flatMap((sec) => sec.items.map((it) => ({ ...it, section: sec.name })));
   const shownPrices = allPrices ? priceItems : priceItems.slice(0, 4);
-
-  const needAccount = (then: () => void) => {
-    if (isAuthenticated) return then();
-    Alert.alert("Sign in to contribute", "Reviews and photos are tied to your Navigo account, and earn you points.", [
-      { text: "Not now", style: "cancel" },
-      { text: "Sign in", onPress: () => router.push("/(auth)/login" as any) },
-    ]);
-  };
-
-  const addPhoto = () =>
-    needAccount(() =>
-      Alert.alert("Add a photo", `A photo of ${name} helps the next rider find it.`, [
-        { text: "Take a photo", onPress: () => pick("camera") },
-        { text: "Choose from photos", onPress: () => pick("library") },
-        { text: "Cancel", style: "cancel" },
-      ])
-    );
-
-  const pick = async (from: "camera" | "library") => {
-    const perm = from === "camera" ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) return;
-    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.8, allowsEditing: true, aspect: [4, 3] };
-    const res = from === "camera" ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
-    if (res.canceled || !res.assets?.[0]) return;
-    setUploading(true);
-    try {
-      await uploadPlacePhoto(type, id, res.assets[0].uri);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert("Thank you", "Your photo shows on the map once the Navigo team has checked it. You'll get your points then.");
-    } catch {
-      Alert.alert("Couldn't send the photo", "Check your connection and try again.");
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const summary = content.review_summary;
 
   return (
     <View style={s.wrap}>
@@ -151,66 +100,6 @@ export default function PlaceNavigoContent({
           <Text style={[s.note, { color: C.sub }]}>Prices from the place, checked by Navigo. They may have changed.</Text>
         </View>
       )}
-
-      {!detailsOnly && <View style={s.block}>
-        <View style={s.reviewHead}>
-          <Text style={[s.blockTitle, { color: C.text }]}>Navigo reviews</Text>
-          {summary.count > 0 && (
-            <Text style={[s.itemSub, { color: C.sub }]}>★ {summary.avg?.toFixed(1)} · {summary.count}</Text>
-          )}
-        </View>
-        {Object.keys(summary.aspects).length > 0 && (
-          <View style={s.aspectRow}>
-            {Object.entries(summary.aspects).map(([k, v]) => (
-              <View key={k} style={[s.aspectChip, { backgroundColor: C.chip }]}>
-                <Text style={[s.aspectText, { color: C.text }]}>{k[0].toUpperCase() + k.slice(1)} {v.toFixed(1)}</Text>
-              </View>
-            ))}
-          </View>
-        )}
-        {content.reviews.filter((r) => !isHidden("place_review", r.id)).slice(0, 2).map((r) => (
-          <View key={r.id} style={[s.review, { borderTopColor: C.line }]}>
-            <View style={s.reviewTop}>
-              <Text style={[s.itemName, { color: C.text, flex: 1 }]}>
-                {"★".repeat(r.rating)}<Text style={{ color: C.line }}>{"★".repeat(5 - r.rating)}</Text>  {r.user?.name ?? "A rider"}
-              </Text>
-              {r.user?.id !== meId && (
-                <ContentMenuButton
-                  target={{ type: "place_review", id: String(r.id), noun: "review", authorName: r.user?.name ?? null, authorId: r.user?.id ?? null }}
-                  color={C.sub}
-                />
-              )}
-            </View>
-            {!!r.text && <Text style={[s.body, { color: C.text }]} numberOfLines={4}>{r.text}</Text>}
-          </View>
-        ))}
-        {summary.count === 0 && <Text style={[s.itemSub, { color: C.sub }]}>No Navigo reviews yet. Be the first.</Text>}
-        <View style={s.ctaRow}>
-          <PressableScale containerStyle={{ flex: 1 }} onPress={() => needAccount(() => setReviewOpen(true))} style={[s.cta, { backgroundColor: C.chip }]}>
-            <Icon name="create-outline" size={16} color={C.text} />
-            <Text style={[s.ctaText, { color: C.text }]}>Write a review</Text>
-          </PressableScale>
-          <PressableScale containerStyle={{ flex: 1 }} onPress={addPhoto} disabled={uploading} style={[s.cta, { backgroundColor: C.chip }]}>
-            <Icon name="camera-outline" size={16} color={C.text} />
-            <Text style={[s.ctaText, { color: C.text }]}>{uploading ? "Sending…" : "Add a photo"}</Text>
-          </PressableScale>
-        </View>
-      </View>}
-
-      <PlaceReviewSheet
-        visible={reviewOpen}
-        type={type}
-        id={id}
-        name={name}
-        aspects={content.aspects}
-        onClose={() => setReviewOpen(false)}
-        onDone={(reward) => {
-          qc.invalidateQueries({ queryKey: type === "poi" ? ["poi", id] : ["place", "stop", id] });
-          if (reward.points_awarded > 0 || reward.new_badges?.length) {
-            showReward({ points: reward.points_awarded, badges: reward.new_badges, streak: reward.streak_days ?? undefined, title: "Review posted", quests: reward.quests_done ?? [] });
-          }
-        }}
-      />
     </View>
   );
 }
@@ -244,7 +133,6 @@ function TextButton({ label, onPress }: { label: string; onPress: () => void }) 
 
 const s = StyleSheet.create({
   wrap: { gap: 16, paddingTop: 4, paddingBottom: 8 },
-  reviewTop: { flexDirection: "row", alignItems: "center", gap: 8 },
   ratingRow: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   ratingChip: { flexDirection: "row", alignItems: "center", gap: 4 },
   ratingNum: { fontWeight: "800", fontSize: 13.5 },
@@ -263,12 +151,4 @@ const s = StyleSheet.create({
   itemSub: { fontSize: 12.5, marginTop: 1 },
   price: { fontSize: 14, fontWeight: "800" },
   note: { fontSize: 11.5 },
-  reviewHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" },
-  aspectRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  aspectChip: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
-  aspectText: { fontSize: 12, fontWeight: "600" },
-  review: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8, gap: 3 },
-  ctaRow: { flexDirection: "row", gap: 10, marginTop: 4 },
-  cta: { height: 44, borderRadius: 12, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7 },
-  ctaText: { fontSize: 14, fontWeight: "700" },
 });

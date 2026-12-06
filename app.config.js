@@ -40,12 +40,12 @@ module.exports = {
         NSLocationWhenInUseUsageDescription: "Navigo uses your location to show nearby transit stops, plan routes, and display your position on the map.",
         NSLocationAlwaysAndWhenInUseUsageDescription: "Navigo uses your location in the background to track your journey, announce upcoming stops, and alert you when to board or alight, even when the app is not on screen.",
         NSLocationAlwaysUsageDescription: "Navigo uses your location in the background to track your journey, announce upcoming stops, and alert you when to board or alight, even when the app is not on screen.",
-        NSCameraUsageDescription: "Allow $(PRODUCT_NAME) to use your camera to take transit stop photos and update your profile picture.",
-        NSPhotoLibraryUsageDescription: "Allow $(PRODUCT_NAME) to access your photo library to upload stop photos and choose a profile picture.",
+        NSCameraUsageDescription: "Allow $(PRODUCT_NAME) to use your camera to take photos and short videos of stops and places for your reviews, and to update your profile picture.",
+        NSPhotoLibraryUsageDescription: "Allow $(PRODUCT_NAME) to access your photo library to add photos and short videos of stops and places to your reviews, and to choose a profile picture.",
         NSPhotoLibraryAddUsageDescription: "Allow $(PRODUCT_NAME) to save photos to your library.",
         ITSAppUsesNonExemptEncryption: false,
         UIBackgroundModes: ["location", "remote-notification", "audio"],
-        NSMicrophoneUsageDescription: "Navigo uses your microphone so you can speak your destination to the built-in AI trip-planning assistant.",
+        NSMicrophoneUsageDescription: "Navigo uses your microphone so you can speak your destination to the built-in AI trip-planning assistant, and to record sound in the short videos you add to a review.",
         NSSpeechRecognitionUsageDescription: "Navigo transcribes your voice so the AI assistant can understand your destination and plan your matatu journey.",
       },
     },
@@ -145,8 +145,9 @@ module.exports = {
       [
         "expo-image-picker",
         {
-          photosPermission: "Allow $(PRODUCT_NAME) to access your photo library to upload stop photos and choose a profile picture.",
-          cameraPermission: "Allow $(PRODUCT_NAME) to use your camera to take transit stop photos and update your profile picture.",
+          photosPermission: "Allow $(PRODUCT_NAME) to access your photo library to add photos and short videos of stops and places to your reviews, and to choose a profile picture.",
+          cameraPermission: "Allow $(PRODUCT_NAME) to use your camera to take photos and short videos of stops and places for your reviews, and to update your profile picture.",
+          microphonePermission: "Navigo uses your microphone so you can speak your destination to the built-in AI trip-planning assistant, and to record sound in the short videos you add to a review.",
           isAccessMediaLocationEnabled: true,
         },
       ],
@@ -176,6 +177,8 @@ module.exports = {
         "@rnmapbox/maps",
         { RNMapboxMapsDownloadToken: process.env.RNMAPBOX_MAPS_DOWNLOAD_TOKEN ?? "" },
       ],
+      // Short videos attached to place reviews (playback; no background or PiP).
+      "expo-video",
       [
         "expo-splash-screen",
         {

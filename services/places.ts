@@ -48,6 +48,19 @@ export interface PlacePhotoItem {
   attributions?: { name: string | null; uri: string | null }[];
 }
 
+/** A photo or short video attached to a review (pending: yours, before the team's check). */
+export interface PlaceReviewMedia {
+  id: number;
+  type: "photo" | "video";
+  url: string;
+  poster_url: string | null;
+  /** Seconds, videos only. */
+  duration: number | null;
+  width: number | null;
+  height: number | null;
+  status: "approved" | "pending" | string;
+}
+
 export interface PlaceReviewItem {
   id: number;
   rating: number;
@@ -56,6 +69,7 @@ export interface PlaceReviewItem {
   text: string | null;
   user: { id: number; name: string; avatar: string | null } | null;
   created_at: string | null;
+  media?: PlaceReviewMedia[];
 }
 
 export interface ReviewSummary {
@@ -105,18 +119,29 @@ export function useStopPlace(stopId: string | null) {
   });
 }
 
+export interface PlaceReviewsPage {
+  data: PlaceReviewItem[];
+  summary: ReviewSummary;
+  aspects: string[];
+  mine: { rating: number; aspects: Record<string, number>; tags: string[]; text: string | null; status?: string } | null;
+}
+
+/** A place's reviews, 20 a page (newest first), its summary and your own review. */
+export async function fetchPlaceReviews(type: PlaceType, id: string, page = 1): Promise<PlaceReviewsPage> {
+  return fetchApi<PlaceReviewsPage>(`/places/${type}/${encodeURIComponent(id)}/reviews`, { params: { page } });
+}
+
+export const REVIEWS_PAGE_SIZE = 20;
+
 export async function fetchMyReview(type: PlaceType, id: string) {
-  const res = await fetchApi<{ mine: { rating: number; aspects: Record<string, number>; tags: string[]; text: string | null } | null; aspects: string[] }>(
-    `/places/${type}/${encodeURIComponent(id)}/reviews`
-  );
-  return res;
+  return fetchPlaceReviews(type, id, 1);
 }
 
 export async function submitPlaceReview(
   type: PlaceType,
   id: string,
   review: { rating: number; aspects?: Record<string, number>; tags?: string[]; text?: string }
-): Promise<Reward & { summary: ReviewSummary }> {
+): Promise<Reward & { summary: ReviewSummary; data: { id: number } }> {
   return fetchApi(`/places/${type}/${encodeURIComponent(id)}/reviews`, { method: "POST", body: review });
 }
 
@@ -172,4 +197,57 @@ export async function fetchWalkways(bbox: [number, number, number, number]): Pro
 export function ratingText(r: { avg: number; count: number } | null | undefined): string | null {
   if (!r || !r.count) return null;
   return `${r.avg.toFixed(1)} · ${r.count} review${r.count === 1 ? "" : "s"}`;
+}
+
+/** What the composer attaches: a photo, or a video with its poster frame. */
+export interface MediaUpload {
+  uri: string;
+  kind: "photo" | "video";
+  mimeType?: string | null;
+  fileName?: string | null;
+  posterUri?: string | null;
+  /** Seconds, videos only. */
+  duration?: number | null;
+}
+
+export const MAX_MEDIA_PER_REVIEW = 8;
+export const MAX_VIDEO_SECONDS = 30;
+export const MAX_VIDEO_BYTES = 60 * 1024 * 1024;
+
+function filePart(uri: string, fallbackName: string, mimeType?: string | null, fileName?: string | null) {
+  const name = fileName || uri.split("/").pop() || fallbackName;
+  const ext = (name.split(".").pop() || "").toLowerCase();
+  const type = mimeType
+    || (ext === "png" ? "image/png" : ext === "heic" ? "image/heic" : ext === "mov" ? "video/quicktime" : ext === "mp4" || ext === "m4v" ? "video/mp4" : "image/jpeg");
+  return { uri, name, type } as any;
+}
+
+/**
+ * A photo or short video of a place, attached to your review when reviewId
+ * is given (videos must be). Shown once the Navigo team approves it.
+ */
+export async function uploadPlaceMedia(
+  type: PlaceType,
+  id: string,
+  media: MediaUpload,
+  opts: { reviewId?: number | null; caption?: string; onProgress?: (fraction: number) => void } = {}
+): Promise<Reward & { data: { id: number; type: string; status: string } }> {
+  const form = new FormData();
+  if (media.kind === "video") {
+    form.append("video", filePart(media.uri, "video.mp4", media.mimeType, media.fileName));
+    if (media.posterUri) form.append("poster", filePart(media.posterUri, "poster.jpg", "image/jpeg"));
+    if (media.duration != null) form.append("duration", String(Math.round(media.duration * 10) / 10));
+  } else {
+    form.append("photo", filePart(media.uri, "photo.jpg", media.mimeType, media.fileName));
+  }
+  if (opts.reviewId) form.append("review_id", String(opts.reviewId));
+  if (opts.caption) form.append("caption", opts.caption);
+  const res = await api.post(`/places/${type}/${encodeURIComponent(id)}/photos`, form, {
+    headers: { "Content-Type": "multipart/form-data" },
+    timeout: media.kind === "video" ? 180_000 : 60_000,
+    onUploadProgress: (e) => {
+      if (opts.onProgress && e.total) opts.onProgress(Math.min(1, e.loaded / e.total));
+    },
+  });
+  return res.data;
 }

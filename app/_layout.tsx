@@ -120,6 +120,8 @@ function RootLayout() {
           {/* "You've arrived": leaving goes through its own close (no swipe). */}
           <Stack.Screen name="journey-complete" options={{ animation: "slide_from_bottom", gestureEnabled: false }} />
           <Stack.Screen name="(account)" options={{ animation: "slide_from_right" }} />
+          {/* Review a place or add photos: closes through its own button (asks before losing a draft). */}
+          <Stack.Screen name="place-review" options={{ animation: "slide_from_bottom", gestureEnabled: false }} />
           <Stack.Screen name="kwame" options={{ animation: "slide_from_bottom", gestureEnabled: true }} />
           <Stack.Screen name="kwame-settings" options={{ animation: "slide_from_right", headerShown: false }} />
         </Stack>
