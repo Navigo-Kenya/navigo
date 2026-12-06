@@ -8,16 +8,14 @@ import { useAuthStore } from "@/store/authStore";
 const getBaseUrl = () => {
 
   if (process.env.EXPO_PUBLIC_API_URL) {
-    // return process.env.EXPO_PUBLIC_API_URL;
-    return "https://ccc8-196-98-214-130.ngrok-free.app/api/v1";
+    return process.env.EXPO_PUBLIC_API_URL;
   }
 
-  // Strictly prevent local IPs from leaking into production builds
+  // Strictly prevent local IPs from leaking into production builds: a release
+  // build without EXPO_PUBLIC_API_URL still talks to the production api.
   if (!__DEV__) {
     console.warn("CRITICAL: EXPO_PUBLIC_API_URL is missing in production build!");
-    // You can hardcode your production production URL here as a final safety net, 
-    // e.g., return "https://api.navigo.ke/api/v1";
-    return "https://api.navigo.ke/api/v1";
+    return "https://api.navigo.co.ke/api/v1";
   }
 
   if (!Platform.isTV && !Constants.isDevice) {
