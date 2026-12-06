@@ -39,6 +39,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "@/components/icons/Icon";
 import { appPathOf } from "@/utils/appPath";
+import { openAppPath } from "@/utils/openAppPath";
 
 const ORANGE = "#FF6F00";
 
@@ -198,7 +199,7 @@ export default function NotificationInbox() {
   const open = (n: ApiNotification) => {
     markRead(n.id);
     const to = screenOf(n);
-    if (to) router.push(to as any);
+    if (to) openAppPath(to);
     else setExpanded((e) => (e === n.id ? null : n.id));
   };
 

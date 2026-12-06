@@ -10,7 +10,7 @@
 import React, { useEffect, useRef } from "react";
 import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { openAppPath } from "@/utils/openAppPath";
 import * as Haptics from "expo-haptics";
 import { KIND_META, bannerView, useInAppBannerStore, type BannerView } from "@/services/inAppNotifications";
 import { useRewardStore } from "@/store/rewardStore";
@@ -104,7 +104,7 @@ export function InAppBanner() {
   const open = () => {
     const v = viewRef.current;
     const to = v?.mode === "one" ? v.item.screen ?? INBOX : INBOX;
-    dismiss(() => router.push(to as any));
+    dismiss(() => openAppPath(to));
   };
 
   return (

@@ -1,13 +1,13 @@
 // services/notifications.ts
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
-import { router } from "expo-router";
 import ApiClient from "./apiClient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 import { useAuthStore } from "@/store/authStore";
 import { useNotificationStore } from "@/store/notificationStore";
 import { appPathOf } from "@/utils/appPath";
+import { openAppPath } from "@/utils/openAppPath";
 import { foregroundPresentation } from "./inAppNotifications";
 
 // Navigation tells the in-app notifications when a trip is being guided.
@@ -142,7 +142,7 @@ function openFromNotification(response: Notifications.NotificationResponse): voi
       .catch(() => {});
   }
   const to = appPathOf(data.screen) ?? appPathOf(data.url);
-  if (to) router.push(to as any);
+  if (to) openAppPath(to);
 }
 
 export function setupNotificationTapHandler(): () => void {
