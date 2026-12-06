@@ -26,7 +26,7 @@ export const POI_CATEGORIES: Record<PoiCategory, { label: string; color: string 
   education:  { label: "Education",  color: "#4F46E5" },
   worship:    { label: "Worship",    color: "#64748B" },
   government: { label: "Government", color: "#475569" },
-  police:     { label: "Police",     color: "#1E40AF" },
+  police:     { label: "Police & security", color: "#1E40AF" },
   institution: { label: "Institutions", color: "#334155" },
   ngo:        { label: "NGOs",       color: "#0E7490" },
   military:   { label: "Military",   color: "#4D5D2B" },

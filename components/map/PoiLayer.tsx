@@ -15,6 +15,7 @@ import {
   VectorSource,
 } from "@rnmapbox/maps";
 import { poiTileUrl, usePoiTileVersion } from "@/hooks/usePoiTileVersion";
+import { POI_KIND_BADGES } from "@/components/icons/poiKindBadges";
 import { POI_CATEGORIES, POI_CATEGORY_KEYS } from "@/components/icons/poiCategories";
 
 const NativeVectorSource = VectorSource as unknown as React.ComponentType<any>;
@@ -52,6 +53,9 @@ const POI_IMAGES = {
   "poi-shopping":   require("@/assets/images/pois/poi-shopping.png"),
   "poi-services":   require("@/assets/images/pois/poi-services.png"),
 };
+/** The categories' badges and the kinds that have their own (navigo-icons POI_KINDS). */
+const ALL_POI_IMAGES = { ...POI_IMAGES, ...POI_KIND_BADGES };
+
 
 /** Lighter label colours for the dark map. */
 function lighten(hex: string, a: number): string {
@@ -153,7 +157,7 @@ export const PoiLayer = memo(function PoiLayer({
 
       {visible && (
         <>
-          <NativeImages images={POI_IMAGES} />
+          <NativeImages images={ALL_POI_IMAGES} />
           <NativeVectorSource
             // A new places version is a new source: its tile URLs change, so
             // nothing cached from before is shown (hooks/usePoiTileVersion).
@@ -183,7 +187,12 @@ export const PoiLayer = memo(function PoiLayer({
               sourceLayerID="pois"
               filter={filter}
               style={{
-                iconImage: ["concat", "poi-", ["get", "category"]],
+                // A kind with its own badge (a mosque, an M-Pesa agent…), else the category's.
+                iconImage: [
+                  "coalesce",
+                  ["image", ["concat", "poi-", ["get", "category"], "-", ["to-string", ["get", "kind"]]]],
+                  ["image", ["concat", "poi-", ["get", "category"]]],
+                ],
                 iconSize: navigating
                   ? ["interpolate", ["linear"], ["zoom"], 11, 0.55, 15, 0.65, 18, 0.8]
                   : ["interpolate", ["linear"], ["zoom"], 11, 0.62, 15, 0.8, 18, 1],
