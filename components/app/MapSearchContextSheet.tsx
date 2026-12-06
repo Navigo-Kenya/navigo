@@ -41,7 +41,11 @@ import { MapSheet, type MapSheetHandle } from "./MapSheet";
 import { Icon } from "@/components/icons/Icon";
 import { ViewInsideButton } from "@/components/map/ViewInsideButton";
 import { placeLink, shareLink } from "@/utils/shareLinks";
-import PlaceNavigoContent, { PlaceRatings } from "./place/PlaceNavigoContent";
+import {
+  CONTACT_FIELDS, InfoCard, InfoItem, PlaceDetailCards, PlaceIntro, PlacePrices, PlaceRatings, linkFor, placePalette,
+} from "./place/PlaceNavigoContent";
+import { PlaceHours } from "./place/PlaceHours";
+import { nextChange, openNow as openNowOf, weekFromGoogle, weekFromRules } from "@/utils/placeHours";
 import PlaceReviewsTab, { openPlaceReview } from "./place/PlaceReviewsTab";
 import { useAuthStore } from "@/store/authStore";
 import { ContentMenuButton } from "@/components/moderation/ContentMenuButton";
@@ -387,6 +391,10 @@ function PlaceSheet({ place: base, onFocusCoords, onGoInside, userLat, userLng }
   const { data: details, isLoading: detailsLoading } = usePoiDetails(poiId);
   const g = details?.google ?? null;
   const navigo = details?.navigo ?? null;
+  // Opening hours: ours when the place has them, else Google's (never both).
+  const ourWeek = useMemo(() => weekFromRules(navigo?.hours ?? null), [navigo?.hours]);
+  const googleWeek = useMemo(() => (ourWeek ? null : weekFromGoogle(g?.weekday_hours ?? null)), [ourWeek, g?.weekday_hours]);
+  const ourOpen = openNowOf(ourWeek);
   const place: ExplorePlaceItem = useMemo(
     () => ({
       ...base,
@@ -394,12 +402,33 @@ function PlaceSheet({ place: base, onFocusCoords, onGoInside, userLat, userLng }
       // With our own content, both ratings show side by side below (PlaceRatings).
       rating: navigo ? undefined : base.rating ?? g?.rating ?? undefined,
       reviewCount: navigo ? undefined : base.reviewCount ?? g?.rating_count ?? undefined,
-      openNow: base.openNow ?? g?.open_now ?? undefined,
+      openNow: ourWeek ? ourOpen ?? undefined : base.openNow ?? g?.open_now ?? undefined,
       phone: base.phone ?? g?.phone ?? details?.phone ?? undefined,
     }),
-    [base, g, details, navigo]
+    [base, g, details, navigo, ourWeek, ourOpen]
   );
   const website = g?.website ?? details?.website ?? null;
+  const P = placePalette(dark);
+  const contactItems = useMemo(() => {
+    const out: { key: string; icon: any; label?: string; value: string; onPress?: () => void }[] = [];
+    if (place.address) out.push({ key: "address", icon: "location", label: "Address", value: place.address });
+    if (place.phone) {
+      const tel = (g?.phone_intl ?? place.phone ?? "").replace(/\s+/g, "");
+      out.push({ key: "phone", icon: "call", label: "Phone", value: place.phone, onPress: () => Linking.openURL(`tel:${tel}`).catch(() => {}) });
+    }
+    const ours = (navigo?.sections ?? []).flatMap((sec) => sec.items).filter((it) => CONTACT_FIELDS.includes(it.key));
+    for (const it of ours) {
+      out.push({ key: it.key, icon: it.key === "whatsapp" ? "chatbubbles" : it.key === "email" ? "mail" : "calendar", label: it.label, value: it.display, onPress: linkFor(it) });
+    }
+    if (website) {
+      out.push({
+        key: "website", icon: "globe", label: "Website",
+        value: website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""),
+        onPress: () => Linking.openURL(/^https?:\/\//.test(website) ? website : `https://${website}`).catch(() => {}),
+      });
+    }
+    return out;
+  }, [place.address, place.phone, g?.phone_intl, navigo?.sections, website]);
   const permanentlyClosed = g?.business_status === "CLOSED_PERMANENTLY";
 
   const dist = formatDistance(
@@ -585,53 +614,49 @@ function PlaceSheet({ place: base, onFocusCoords, onGoInside, userLat, userLng }
                 ))}
           </ScrollView>
 
-          {navigo && (
-            <View style={s.navigoBlock}>
+          <View style={s.overview}>
+            {navigo && (
               <Pressable onPress={() => openTab("reviews")} accessibilityRole="button" accessibilityLabel="See the reviews" hitSlop={6}>
                 <PlaceRatings navigo={navigo.rating.navigo} google={navigo.rating.google} />
               </Pressable>
-              <PlaceNavigoContent type="poi" id={poiId!} name={place.name} content={navigo} />
-            </View>
-          )}
+            )}
+            {navigo && <PlaceIntro content={navigo} />}
 
-          {poiId && detailsLoading ? (
-            <InfoSkeleton color={C.skeleton} />
-          ) : (
-            <View style={[s.infoList, { borderTopColor: C.line }]}>
-              {permanentlyClosed && (
-                <InfoRow icon="alert-circle-outline" color={RED} text="Permanently closed" textColor={RED} line={C.line} />
-              )}
-              {!!place.address && (
-                <InfoRow icon="location-outline" color={C.sub} text={place.address} textColor={C.text} line={C.line} />
-              )}
-              {navigo?.hours_display?.length ? (
-                <InfoRow icon="time-outline" color={C.sub} text={navigo.hours_display.join(" · ")} textColor={C.text} line={C.line} />
-              ) : !!g?.weekday_hours?.length && (
-                <HoursRow hours={g.weekday_hours} openNow={place.openNow} C={C} />
-              )}
-              {!!place.phone && (
-                <InfoRow
-                  icon="call-outline"
-                  color={BLUE}
-                  text={place.phone}
-                  textColor={BLUE}
-                  line={C.line}
-                  onPress={() => Linking.openURL(`tel:${(g?.phone_intl ?? place.phone ?? "").replace(/\s+/g, "")}`).catch(() => {})}
-                />
-              )}
-              {!!website && (
-                <InfoRow
-                  icon="globe-outline"
-                  color={BLUE}
-                  text={website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}
-                  textColor={BLUE}
-                  line={C.line}
-                  onPress={() => Linking.openURL(/^https?:\/\//.test(website) ? website : `https://${website}`).catch(() => {})}
-                />
-              )}
-              {g && <GoogleMapsCredit dark={dark} />}
-            </View>
-          )}
+            {poiId && detailsLoading ? (
+              <InfoSkeleton color={C.skeleton} />
+            ) : (
+              <InfoCard title="Hours and contact" icon="information-circle" C={P}>
+                {permanentlyClosed && <InfoItem icon="alert-circle" value="Permanently closed" valueColor={RED} first C={P} />}
+                {(ourWeek ?? googleWeek) && (
+                  <PlaceHours
+                    week={(ourWeek ?? googleWeek)!}
+                    open={ourWeek ? ourOpen : place.openNow}
+                    change={ourWeek ? nextChange(ourWeek) : null}
+                    first={!permanentlyClosed}
+                    C={P}
+                  />
+                )}
+                {contactItems.map((it, i) => (
+                  <InfoItem
+                    key={it.key}
+                    icon={it.icon}
+                    label={it.label}
+                    value={it.value}
+                    onPress={it.onPress}
+                    first={i === 0 && !permanentlyClosed && !(ourWeek ?? googleWeek)}
+                    C={P}
+                  />
+                ))}
+                {!contactItems.length && !(ourWeek ?? googleWeek) && !permanentlyClosed && (
+                  <InfoItem icon="information-circle" value="No hours or contact yet" first C={P} />
+                )}
+              </InfoCard>
+            )}
+
+            {navigo && <PlaceDetailCards content={navigo} exclude={CONTACT_FIELDS} />}
+            {navigo && <PlacePrices content={navigo} />}
+            {g && <GoogleMapsCredit dark={dark} />}
+          </View>
         </>
       )}
 
@@ -675,78 +700,11 @@ function GoogleMapsCredit({ dark }: { dark: boolean }) {
   );
 }
 
-function InfoRow({
-  icon, color, text, textColor, line, onPress,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  color: string;
-  text: string;
-  textColor: string;
-  line: string;
-  onPress?: () => void;
-}) {
-  const body = (
-    <View style={[s.infoRow, { borderBottomColor: line }]}>
-      <Icon name={icon} size={18} color={color} />
-      <Text style={[s.infoText, { color: textColor }]} numberOfLines={2}>{text}</Text>
-      {onPress && <Icon name="chevron-forward" size={14} color={color} style={{ opacity: 0.6 }} />}
-    </View>
-  );
-  return onPress ? (
-    <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={text}>{body}</PressableScale>
-  ) : body;
-}
-
-/** Today's hours, tap to see the whole week (Google's lines, Monday first). */
-function HoursRow({ hours, openNow, C }: { hours: string[]; openNow?: boolean; C: ReturnType<typeof palette> }) {
-  const [open, setOpen] = useState(false);
-  const todayIdx = (new Date().getDay() + 6) % 7;
-  const today = hours[todayIdx] ?? hours[0];
-  const todayHours = today.split(": ").slice(1).join(": ") || today;
-  return (
-    <PressableScale
-      onPress={() => { Haptics.selectionAsync(); setOpen((v) => !v); }}
-      accessibilityRole="button"
-      accessibilityLabel={open ? "Hide opening hours" : "Show opening hours"}
-    >
-      <View style={[s.infoRow, { borderBottomColor: C.line, alignItems: "flex-start" }]}>
-        <Icon name="time-outline" size={18} color={C.sub} />
-        <View style={{ flex: 1, gap: 6 }}>
-          <Text style={[s.infoText, { color: C.text }]}>
-            {openNow != null && (
-              <Text style={{ color: openNow ? GREEN : RED, fontWeight: "700" }}>
-                {openNow ? "Open" : "Closed"}
-                {" · "}
-              </Text>
-            )}
-            Today {todayHours}
-          </Text>
-          {open &&
-            hours.map((h, i) => {
-              const [day, ...rest] = h.split(": ");
-              return (
-                <View key={day} style={s.hoursLine}>
-                  <Text style={[s.hoursDay, { color: i === todayIdx ? C.text : C.sub, fontWeight: i === todayIdx ? "700" : "500" }]}>
-                    {day}
-                  </Text>
-                  <Text style={[s.hoursTime, { color: i === todayIdx ? C.text : C.sub, fontWeight: i === todayIdx ? "700" : "500" }]}>
-                    {rest.join(": ")}
-                  </Text>
-                </View>
-              );
-            })}
-        </View>
-        <Icon name={open ? "chevron-up" : "chevron-down"} size={14} color={C.sub} style={{ marginTop: 2 }} />
-      </View>
-    </PressableScale>
-  );
-}
-
 function InfoSkeleton({ color }: { color: string }) {
   return (
     <View style={s.infoList}>
       {["70%", "52%", "60%"].map((w) => (
-        <View key={w} style={s.infoRow}>
+        <View key={w} style={s.infoSkelRow}>
           <View style={[s.skelDot, { backgroundColor: color }]} />
           <View style={[s.skelLine, { width: w as any, backgroundColor: color }]} />
         </View>
@@ -954,19 +912,9 @@ const s = StyleSheet.create({
     fontWeight: "600",
   },
   photoMenu: { position: "absolute", top: 6, right: 6 },
-  infoList: { marginTop: 16, marginHorizontal: 18, borderTopWidth: StyleSheet.hairlineWidth },
-  infoRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    paddingVertical: 13,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "transparent",
-  },
-  infoText: { flex: 1, fontSize: 14, lineHeight: 19, fontWeight: "500" },
-  hoursLine: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
-  hoursDay: { fontSize: 13 },
-  hoursTime: { fontSize: 13, textAlign: "right", flexShrink: 1 },
+  overview: { paddingHorizontal: 18, paddingTop: 16, paddingBottom: 8, gap: 14 },
+  infoList: { marginTop: 4 },
+  infoSkelRow: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 13 },
   googleRow: { flexDirection: "row", alignItems: "center", paddingVertical: 12 },
   googleText: { fontSize: 12, fontWeight: "400" },
   skelDot: { width: 18, height: 18, borderRadius: 9 },
@@ -975,7 +923,6 @@ const s = StyleSheet.create({
   placeSegBtn: { flex: 1, alignItems: "center", paddingVertical: 7, borderRadius: 9 },
   placeSegText: { fontSize: 13, fontWeight: "700" },
   // The Navigo details line up with everything else in the sheet (18 pt sides).
-  navigoBlock: { paddingHorizontal: 18, paddingTop: 16, gap: 12 },
   photoGridWrap: { paddingHorizontal: 18, paddingTop: 4, paddingBottom: 12 },
   photoGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   gridPhoto: { width: GRID_TILE, height: Math.round(GRID_TILE * 0.75) },
