@@ -40,6 +40,7 @@ const DRAWINGS: Record<string, Part[]> = {
   "park": [{"d":"M12 3.6c3.2 0 5.7 2.5 5.7 5.6a5.6 5.6 0 0 1-5.7 5.5 5.6 5.6 0 0 1-5.7-5.5c0-3.1 2.5-5.6 5.7-5.6Z","k":"shape"},{"d":"M12 14.7v5.7M8.9 20.4h6.2M12 12.3l2.2-2","k":"line"}],
   "parking": [{"d":"M8.2 3.6h7.6a4.6 4.6 0 0 1 4.6 4.6v7.6a4.6 4.6 0 0 1 -4.6 4.6h-7.6a4.6 4.6 0 0 1 -4.6 -4.6v-7.6a4.6 4.6 0 0 1 4.6 -4.6Z","k":"shape"},{"d":"M9.6 17V7.4h3.1a2.9 2.9 0 0 1 0 5.8H9.6","k":"line","w":2.2}],
   "pharmacy": [{"d":"M10.4 4.9a4.6 4.6 0 0 1 6.5 6.5l-6.1 6.1a4.6 4.6 0 0 1-6.5-6.5Z","k":"line"},{"d":"M10.4 4.9a4.6 4.6 0 0 1 6.5 6.5L13.8 14.5 7.3 8Z","k":"solid","fo":0.32},{"d":"m7.4 8.1 6.5 6.5","k":"line"}],
+  "police": [{"d":"M8 17.2v-4.4a4 4 0 0 1 8 0v4.4Z","k":"shape"},{"d":"M5.8 20.2h12.4M6.8 17.2h10.4v3H6.8Z","k":"line"},{"d":"M10.4 12.6a1.6 1.6 0 0 1 1.6-1.6","k":"line","w":1.4,"o":0.8},{"d":"M12 3.6v2.4M5.6 6.2l1.6 1.6M18.4 6.2l-1.6 1.6M3.6 12.6h2.2M18.2 12.6h2.2","k":"line","c":"accent"}],
   "rail": [{"d":"M10 3.4h4a3.4 3.4 0 0 1 3.4 3.4v5.8a3.4 3.4 0 0 1 -3.4 3.4h-4a3.4 3.4 0 0 1 -3.4 -3.4v-5.8a3.4 3.4 0 0 1 3.4 -3.4Z","k":"line"},{"d":"M6.6 9.4h10.8M9.2 16.4 7 20.4M14.8 16.4l2.2 4M8.1 18.6h7.8","k":"line"},{"d":"M8.4 12.7a1 1 0 1 0 2 0a1 1 0 1 0 -2 0Z","k":"solid"},{"d":"M13.6 12.7a1 1 0 1 0 2 0a1 1 0 1 0 -2 0Z","k":"solid"}],
   "report": [{"d":"m7.6 14.9 1.5 4.4","k":"line"},{"d":"M3.5 10.3v3.4c0 .6.4 1.1 1 1.1H7l7 4V5.2l-7 4H4.5c-.6 0-1 .5-1 1.1Z","k":"shape"},{"d":"M16.7 9.4a3.7 3.7 0 0 1 0 5.2","k":"line","c":"accent"},{"d":"M19.1 7a7.2 7.2 0 0 1 0 10","k":"line","c":"accent","o":0.55}],
   "residential": [{"d":"M5.5 20.4V5.2a1.6 1.6 0 0 1 1.6-1.6h9.8a1.6 1.6 0 0 1 1.6 1.6v15.2Z","k":"shape"},{"d":"M3.6 20.4h16.8M9 7.4h1.2M13.8 7.4H15M9 11h1.2M13.8 11H15M9 14.6h1.2M13.8 14.6H15M10.6 20.4v-2.8h2.8v2.8","k":"line"}],
@@ -82,8 +83,8 @@ export function ReportIcon({ color, size = 22 }: IconProps) {
 
 // ─── Place categories (QUICK_CATEGORIES) ─────────────────────────────────────
 
-export type PlaceCategoryKey = "restaurant" | "cafe" | "gas" | "hospital" | "parking" | "store" | "pharmacy" | "atm" | "hotel" | "mall" | "shopping" | "attraction" | "park" | "entertainment" | "nightlife" | "sport" | "school" | "worship" | "government";
-const PLACE: Record<PlaceCategoryKey, string> = {"restaurant":"restaurant","cafe":"cafe","gas":"gas","hospital":"hospital","parking":"parking","store":"store","pharmacy":"pharmacy","atm":"atm","hotel":"lodging","mall":"mall","shopping":"store","attraction":"attraction","park":"park","entertainment":"entertainment","nightlife":"nightlife","sport":"sport","school":"education","worship":"worship","government":"government"};
+export type PlaceCategoryKey = "restaurant" | "cafe" | "gas" | "hospital" | "parking" | "store" | "pharmacy" | "atm" | "hotel" | "mall" | "shopping" | "attraction" | "park" | "entertainment" | "nightlife" | "sport" | "school" | "worship" | "government" | "police";
+const PLACE: Record<PlaceCategoryKey, string> = {"restaurant":"restaurant","cafe":"cafe","gas":"gas","hospital":"hospital","parking":"parking","store":"store","pharmacy":"pharmacy","atm":"atm","hotel":"lodging","mall":"mall","shopping":"store","attraction":"attraction","park":"park","entertainment":"entertainment","nightlife":"nightlife","sport":"sport","school":"education","worship":"worship","government":"government","police":"police"};
 
 /** Duotone icon for a quick-search place category. */
 export function PlaceCategoryIcon({ category, color, size = 16 }: IconProps & { category: PlaceCategoryKey }) {
@@ -106,8 +107,8 @@ export function StopTypeGlyph({ category, color = "#FFFFFF", size = 18 }: Partia
 // ─── POI categories (map markers) ────────────────────────────────────────────
 // Keys match the API's config/pois.php categories.
 
-export type PoiCategory = "health" | "fuel" | "lodging" | "mall" | "attraction" | "park" | "entertainment" | "sport" | "food" | "cafe" | "nightlife" | "grocery" | "pharmacy" | "bank" | "education" | "worship" | "government" | "institution" | "ngo" | "military" | "residential" | "parking" | "shopping" | "services";
-const POI: Record<PoiCategory, string> = {"health":"hospital","fuel":"gas","lodging":"lodging","mall":"mall","attraction":"attraction","park":"park","entertainment":"entertainment","sport":"sport","food":"restaurant","cafe":"cafe","nightlife":"nightlife","grocery":"grocery","pharmacy":"pharmacy","bank":"atm","education":"education","worship":"worship","government":"government","institution":"institution","ngo":"ngo","military":"military","residential":"residential","parking":"parking","shopping":"store","services":"services"};
+export type PoiCategory = "health" | "fuel" | "lodging" | "mall" | "attraction" | "park" | "entertainment" | "sport" | "food" | "cafe" | "nightlife" | "grocery" | "pharmacy" | "bank" | "education" | "worship" | "government" | "police" | "institution" | "ngo" | "military" | "residential" | "parking" | "shopping" | "services";
+const POI: Record<PoiCategory, string> = {"health":"hospital","fuel":"gas","lodging":"lodging","mall":"mall","attraction":"attraction","park":"park","entertainment":"entertainment","sport":"sport","food":"restaurant","cafe":"cafe","nightlife":"nightlife","grocery":"grocery","pharmacy":"pharmacy","bank":"atm","education":"education","worship":"worship","government":"government","police":"police","institution":"institution","ngo":"ngo","military":"military","residential":"residential","parking":"parking","shopping":"store","services":"services"};
 
 /** Glyph for a POI category. White on a coloured badge by default. */
 export function PoiCategoryGlyph({ category, color = "#FFFFFF", size = 16 }: Partial<IconProps> & { category: string }) {
