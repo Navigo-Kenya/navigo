@@ -42,6 +42,13 @@ module.exports = {
         NSLocationAlwaysUsageDescription: "Navigo uses your location in the background to track your journey, announce upcoming stops, and alert you when to board or alight, even when the app is not on screen.",
         NSCameraUsageDescription: "Allow $(PRODUCT_NAME) to use your camera to take photos and short videos of stops and places for your reviews, and to update your profile picture.",
         NSPhotoLibraryUsageDescription: "Allow $(PRODUCT_NAME) to access your photo library to add photos and short videos of stops and places to your reviews, and to choose a profile picture.",
+        // Apple Maps "Routing Apps": Navigo is offered for transit directions
+        // in the areas of assets/routing/coverage.geojson (uploaded in App Store
+        // Connect); modules/navigo-directions reads the hand-off.
+        MKDirectionsApplicationSupportedModes: ["MKDirectionsModeBus", "MKDirectionsModeTrain", "MKDirectionsModePedestrian", "MKDirectionsModeOther"],
+        CFBundleDocumentTypes: [
+          { CFBundleTypeName: "MKDirectionsRequest", LSItemContentTypes: ["com.apple.maps.directionsrequest"] },
+        ],
         NSPhotoLibraryAddUsageDescription: "Allow $(PRODUCT_NAME) to save photos to your library.",
         ITSAppUsesNonExemptEncryption: false,
         UIBackgroundModes: ["location", "remote-notification", "audio"],
@@ -69,6 +76,19 @@ module.exports = {
             "BROWSABLE",
             "DEFAULT"
           ]
+        },
+        // "Open with Navigo" for location and directions links from other apps
+        // (a shared location, an address in a message, "Navigate" buttons):
+        // app/+native-intent.tsx reads them (utils/mapIntents).
+        {
+          "action": "VIEW",
+          "data": [{ "scheme": "geo" }],
+          "category": ["BROWSABLE", "DEFAULT"]
+        },
+        {
+          "action": "VIEW",
+          "data": [{ "scheme": "google.navigation" }],
+          "category": ["BROWSABLE", "DEFAULT"]
         }
       ],
       versionCode: 1,

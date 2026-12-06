@@ -1,0 +1,11 @@
+{
+  "name": "navigo-directions",
+  "version": "1.0.0",
+  "description": "Apple Maps routing-app hand-off for Navigo (MKDirectionsRequest)",
+  "main": "src/index",
+  "types": "src/index",
+  "peerDependencies": {
+    "expo": "*",
+    "expo-modules-core": "*"
+  }
+}
