@@ -3,14 +3,17 @@
 // Search results over the map (KakaoMap-style), on MapSheet:
 //   - results sheet: drag down to its lowest snap for the map view, up for the
 //     list; "Best match" / "Nearest" sorting; sections in "All"
-//   - place sheet: details of the selected place with From / To
+//   - place sheet: the selected place with From / To; our POIs have tabs
+//     like a stop's (Overview · Reviews · Photos)
 // Only real data is shown: ratings / open-now only when Google returns them,
 // distances computed from the user's position.
 import React, { useMemo, useRef, useState } from "react";
 import {
+  Alert,
   Animated,
   Dimensions,
   Linking,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -39,6 +42,8 @@ import { Icon } from "@/components/icons/Icon";
 import { ViewInsideButton } from "@/components/map/ViewInsideButton";
 import { placeLink, shareLink } from "@/utils/shareLinks";
 import PlaceNavigoContent, { PlaceRatings } from "./place/PlaceNavigoContent";
+import PlaceReviewsTab, { openPlaceReview } from "./place/PlaceReviewsTab";
+import { useAuthStore } from "@/store/authStore";
 import { ContentMenuButton } from "@/components/moderation/ContentMenuButton";
 import { useIsHidden } from "@/store/moderationStore";
 import type { ModerationTarget } from "@/services/moderation";
@@ -53,7 +58,9 @@ const ORANGE = "#FF6F00";
 const BLUE = "#2563EB";
 const GREEN = "#16A34A";
 const RED = "#DC2626";
-const { height: SH } = Dimensions.get("window");
+const AMBER = "#F59E0B";
+const { height: SH, width: SW } = Dimensions.get("window");
+const GRID_TILE = Math.floor((SW - 36 - 10) / 2);
 
 type Props = {
   onSelectStopOnMap: (stop: Stop) => void;
@@ -359,6 +366,8 @@ function ResultsSheet({
 
 // ─── Selected place ──────────────────────────────────────────────────────────
 
+type PlaceTab = "overview" | "reviews" | "photos";
+
 function PlaceSheet({ place: base, onFocusCoords, onGoInside, userLat, userLng }: Props & { place: ExplorePlaceItem }) {
   const dark = useColorScheme() === "dark";
   const C = palette(dark);
@@ -368,7 +377,10 @@ function PlaceSheet({ place: base, onFocusCoords, onGoInside, userLat, userLng }
   const { places: saved } = useSavedStore();
   const isSaved = saved.some((p) => p.place_id === base.id);
   const [saveOpen, setSaveOpen] = useState(false);
+  const [tab, setTab] = useState<PlaceTab>("overview");
+  const snapIdx = useRef(0);
   const isHidden = useIsHidden();
+  const isAuthenticated = useAuthStore((st) => st.isAuthenticated);
 
   // One of our POIs (tapped on the map): fetch our data + live Google details.
   const poiId = base.id.startsWith("poi:") ? base.id.slice(4) : null;
@@ -436,26 +448,108 @@ function PlaceSheet({ place: base, onFocusCoords, onGoInside, userLat, userLng }
     router.push({ pathname: "/route" as any, params });
   };
 
+  // Our POIs have tabs, like a stop's sheet: Overview · Reviews · Photos.
+  const tabbed = !!poiId;
+  const reviewCount = navigo?.review_summary?.count ?? 0;
+  const realPhotos: PhotoItem[] = navigoPhotos?.length ? navigoPhotos : g?.photos?.length ? photos : [];
+  const openTab = (t: PlaceTab) => {
+    Haptics.selectionAsync();
+    setTab(t);
+    if (t !== "overview" && snapIdx.current === 0) sheet.current?.snapTo(1);
+  };
+  // "Review", like a stop's: the composer (app/place-review), where the
+  // rider writes a review (with photos and short videos) or adds photos alone.
+  const review = () => {
+    if (!poiId) return;
+    Haptics.selectionAsync();
+    if (!isAuthenticated) {
+      Alert.alert("Sign in to review", "Reviews and photos are tied to your Navigo account, and earn you points.", [
+        { text: "Not now", style: "cancel" },
+        { text: "Sign in", onPress: () => router.push("/(auth)/login" as any) },
+      ]);
+      return;
+    }
+    openPlaceReview(router, { type: "poi", id: poiId, name: place.name });
+  };
+
   const header = (
-    <View style={s.placeHeader}>
-      <View style={{ flex: 1, gap: 3 }}>
-        <Text style={[s.placeTitle, { color: C.text }]} numberOfLines={2}>
-          {place.name}
-        </Text>
-        <PlaceFacts place={place} sub={C.sub} showCategory />
-        <Text style={[s.rowSub, { color: C.sub }]} numberOfLines={1}>
-          {[dist, place.address].filter(Boolean).join(" · ")}
-        </Text>
+    <View>
+      <View style={s.placeHeader}>
+        <View style={{ flex: 1, gap: 3 }}>
+          <Text style={[s.placeTitle, { color: C.text }]} numberOfLines={2}>
+            {place.name}
+          </Text>
+          <PlaceFacts place={place} sub={C.sub} showCategory />
+          <Text style={[s.rowSub, { color: C.sub }]} numberOfLines={1}>
+            {[dist, place.address].filter(Boolean).join(" · ")}
+          </Text>
+        </View>
+        <PressableScale
+          onPress={() => sheet.current?.close()}
+          hitSlop={12}
+          style={[s.roundBtn, { backgroundColor: C.chip }]}
+          accessibilityRole="button"
+          accessibilityLabel={overResults ? "Back to results" : "Close"}
+        >
+          <Icon name="close" size={16} color={C.sub} />
+        </PressableScale>
       </View>
-      <PressableScale
-        onPress={() => sheet.current?.close()}
-        hitSlop={12}
-        style={[s.roundBtn, { backgroundColor: C.chip }]}
-        accessibilityRole="button"
-        accessibilityLabel={overResults ? "Back to results" : "Close"}
-      >
-        <Icon name="close" size={16} color={C.sub} />
-      </PressableScale>
+
+      <View style={[s.actions, s.placeActions]}>
+        <RoundAction
+          icon={isSaved ? "bookmark" : "bookmark-outline"}
+          label={isSaved ? "Saved" : "Save"}
+          bg={C.chip}
+          fg={isSaved ? ORANGE : C.text}
+          withLabel
+          // Opens "Save to list" (several lists, Home, Work, a new list),
+          // saved or not: that's also where a place comes out of a list.
+          onPress={() => {
+            Haptics.selectionAsync();
+            setSaveOpen(true);
+          }}
+        />
+        <RoundAction icon="share-outline" label="Share" bg={C.chip} fg={C.text} withLabel onPress={() => sharePlace(place)} />
+        <ViewInsideButton lat={place.lat} lng={place.lng} name={place.name} chip={C.chip} text={C.text} sub={C.text} size={44}
+          onGoInside={(lat, lng) => { (onGoInside ?? onFocusCoords)(lat, lng); sheet.current?.snapTo(0); }} />
+        <RoundAction
+          icon="locate-outline"
+          label="Show on map"
+          bg={C.chip}
+          fg={C.text}
+          withLabel
+          onPress={() => {
+            onFocusCoords(place.lat, place.lng);
+            sheet.current?.snapTo(0);
+          }}
+        />
+        {tabbed && <RoundAction icon="star-outline" label="Review" bg={C.chip} fg={AMBER} withLabel onPress={review} />}
+      </View>
+
+      {tabbed && (
+        <View style={[s.placeSegment, { backgroundColor: C.seg }]}>
+          {(
+            [
+              { key: "overview", label: "Overview" },
+              { key: "reviews", label: reviewCount ? `Reviews · ${reviewCount}` : "Reviews" },
+              { key: "photos", label: realPhotos.length ? `Photos · ${realPhotos.length}` : "Photos" },
+            ] as const
+          ).map((t) => {
+            const on = tab === t.key;
+            return (
+              <Pressable
+                key={t.key}
+                onPress={() => openTab(t.key)}
+                style={[s.placeSegBtn, on && { backgroundColor: C.segOn }]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+              >
+                <Text style={[s.placeSegText, { color: on ? C.text : C.sub }]} numberOfLines={1}>{t.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
     </View>
   );
 
@@ -475,113 +569,85 @@ function PlaceSheet({ place: base, onFocusCoords, onGoInside, userLat, userLng }
     <>
     <MapSheet
       ref={sheet}
-      snapPoints={[330, SH * 0.66]}
+      snapPoints={[390, SH * 0.62, SH * 0.92]}
       onClose={() => selectPlace(null)}
+      onSnapChange={(i) => (snapIdx.current = i)}
       header={header}
       footer={footer}
     >
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.photoStrip}>
-        {photosLoading
-          ? [0, 1, 2].map((i) => <PhotoSkeleton key={i} color={C.skeleton} />)
-          : photos.map((p, i) => (
-              <PhotoTile key={p.key} photo={p} index={i} placeName={place.name} bg={C.chip} />
-            ))}
-      </ScrollView>
+      {tab === "overview" && (
+        <>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.photoStrip}>
+            {photosLoading
+              ? [0, 1, 2].map((i) => <PhotoSkeleton key={i} color={C.skeleton} />)
+              : photos.map((p, i) => (
+                  <PhotoTile key={p.key} photo={p} index={i} placeName={place.name} bg={C.chip} />
+                ))}
+          </ScrollView>
 
-      <View style={[s.actions, s.placeActions]}>
-        <RoundAction
-          icon={isSaved ? "bookmark" : "bookmark-outline"}
-          label={isSaved ? "Saved" : "Save"}
-          bg={C.chip}
-          fg={isSaved ? ORANGE : C.text}
-          withLabel
-          // Opens "Save to list" (several lists, Home, Work, a new list),
-          // saved or not: that's also where a place comes out of a list.
-          onPress={() => {
-            Haptics.selectionAsync();
-            setSaveOpen(true);
-          }}
-        />
-        <RoundAction
-          icon="share-outline"
-          label="Share"
-          bg={C.chip}
-          fg={C.text}
-          withLabel
-          onPress={() => sharePlace(place)}
-        />
-        <ViewInsideButton lat={place.lat} lng={place.lng} name={place.name} chip={C.chip} text={C.text} sub={C.text} size={44}
-          onGoInside={(lat, lng) => { (onGoInside ?? onFocusCoords)(lat, lng); sheet.current?.snapTo(0); }} />
-        <RoundAction
-          icon="locate-outline"
-          label="Show on map"
-          bg={C.chip}
-          fg={C.text}
-          withLabel
-          onPress={() => {
-            onFocusCoords(place.lat, place.lng);
-            sheet.current?.snapTo(0);
-          }}
-        />
-      </View>
-
-      {navigo && (
-        <View style={{ gap: 12 }}>
-          <PlaceRatings navigo={navigo.rating.navigo} google={navigo.rating.google} />
-          <PlaceNavigoContent type="poi" id={poiId!} name={place.name} content={navigo} />
-        </View>
-      )}
-
-      {poiId && detailsLoading ? (
-        <InfoSkeleton color={C.skeleton} />
-      ) : (
-        <View style={[s.infoList, { borderTopColor: C.line }]}>
-          {permanentlyClosed && (
-            <InfoRow icon="alert-circle-outline" color={RED} text="Permanently closed" textColor={RED} line={C.line} />
-          )}
-          {!!place.address && (
-            <InfoRow icon="location-outline" color={C.sub} text={place.address} textColor={C.text} line={C.line} />
-          )}
-          {navigo?.hours_display?.length ? (
-            <InfoRow icon="time-outline" color={C.sub} text={navigo.hours_display.join(" · ")} textColor={C.text} line={C.line} />
-          ) : !!g?.weekday_hours?.length && (
-            <HoursRow hours={g.weekday_hours} openNow={place.openNow} C={C} />
-          )}
-          {!!place.phone && (
-            <InfoRow
-              icon="call-outline"
-              color={BLUE}
-              text={place.phone}
-              textColor={BLUE}
-              line={C.line}
-              onPress={() => Linking.openURL(`tel:${(g?.phone_intl ?? place.phone ?? "").replace(/\s+/g, "")}`).catch(() => {})}
-            />
-          )}
-          {!!website && (
-            <InfoRow
-              icon="globe-outline"
-              color={BLUE}
-              text={website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}
-              textColor={BLUE}
-              line={C.line}
-              onPress={() => Linking.openURL(/^https?:\/\//.test(website) ? website : `https://${website}`).catch(() => {})}
-            />
-          )}
-          {g && (
-            // Required by the Google Maps Platform terms when its place details
-            // or photos show without a Google map: the words "Google Maps",
-            // unchanged and untranslated, 12-16 pt, grey #5E5E5E (white on dark),
-            // in the same block as the details. Photo authors are credited on
-            // each photo (PhotoTile).
-            <View style={s.googleRow}>
-              <Text
-                style={[s.googleText, { color: dark ? "#FFFFFF" : "#5E5E5E" }]}
-                accessibilityLabel="Google Maps"
-              >
-                Google Maps
-              </Text>
+          {navigo && (
+            <View style={s.navigoBlock}>
+              <Pressable onPress={() => openTab("reviews")} accessibilityRole="button" accessibilityLabel="See the reviews" hitSlop={6}>
+                <PlaceRatings navigo={navigo.rating.navigo} google={navigo.rating.google} />
+              </Pressable>
+              <PlaceNavigoContent type="poi" id={poiId!} name={place.name} content={navigo} />
             </View>
           )}
+
+          {poiId && detailsLoading ? (
+            <InfoSkeleton color={C.skeleton} />
+          ) : (
+            <View style={[s.infoList, { borderTopColor: C.line }]}>
+              {permanentlyClosed && (
+                <InfoRow icon="alert-circle-outline" color={RED} text="Permanently closed" textColor={RED} line={C.line} />
+              )}
+              {!!place.address && (
+                <InfoRow icon="location-outline" color={C.sub} text={place.address} textColor={C.text} line={C.line} />
+              )}
+              {navigo?.hours_display?.length ? (
+                <InfoRow icon="time-outline" color={C.sub} text={navigo.hours_display.join(" · ")} textColor={C.text} line={C.line} />
+              ) : !!g?.weekday_hours?.length && (
+                <HoursRow hours={g.weekday_hours} openNow={place.openNow} C={C} />
+              )}
+              {!!place.phone && (
+                <InfoRow
+                  icon="call-outline"
+                  color={BLUE}
+                  text={place.phone}
+                  textColor={BLUE}
+                  line={C.line}
+                  onPress={() => Linking.openURL(`tel:${(g?.phone_intl ?? place.phone ?? "").replace(/\s+/g, "")}`).catch(() => {})}
+                />
+              )}
+              {!!website && (
+                <InfoRow
+                  icon="globe-outline"
+                  color={BLUE}
+                  text={website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}
+                  textColor={BLUE}
+                  line={C.line}
+                  onPress={() => Linking.openURL(/^https?:\/\//.test(website) ? website : `https://${website}`).catch(() => {})}
+                />
+              )}
+              {g && <GoogleMapsCredit dark={dark} />}
+            </View>
+          )}
+        </>
+      )}
+
+      {tab === "reviews" && poiId && <PlaceReviewsTab type="poi" id={poiId} name={place.name} onReview={review} />}
+
+      {tab === "photos" && (
+        <View style={s.photoGridWrap}>
+          <View style={s.photoGrid}>
+            {realPhotos.map((p, i) => (
+              <PhotoTile key={p.key} photo={p} index={i} placeName={place.name} bg={C.chip} style={s.gridPhoto} />
+            ))}
+          </View>
+          {!realPhotos.length && (
+            <Text style={[s.gridEmpty, { color: C.sub }]}>No photos yet. Tap Review above to add one: a photo of the entrance helps the next rider find it.</Text>
+          )}
+          {g && realPhotos.length > 0 && <GoogleMapsCredit dark={dark} />}
         </View>
       )}
     </MapSheet>
@@ -590,6 +656,22 @@ function PlaceSheet({ place: base, onFocusCoords, onGoInside, userLat, userLng }
       onClose={() => setSaveOpen(false)}
     />
     </>
+  );
+}
+
+/**
+ * Required by the Google Maps Platform terms when its place details or photos
+ * show without a Google map: the words "Google Maps", unchanged and
+ * untranslated, 12-16 pt, grey #5E5E5E (white on dark), in the same block as
+ * the details. Photo authors are credited on each photo (PhotoTile).
+ */
+function GoogleMapsCredit({ dark }: { dark: boolean }) {
+  return (
+    <View style={s.googleRow}>
+      <Text style={[s.googleText, { color: dark ? "#FFFFFF" : "#5E5E5E" }]} accessibilityLabel="Google Maps">
+        Google Maps
+      </Text>
+    </View>
   );
 }
 
@@ -678,10 +760,10 @@ function InfoSkeleton({ color }: { color: string }) {
 type PhotoItem = { key: string; uri: string; fallback?: string; credit?: string; report?: ModerationTarget };
 
 /** A place photo: direct URL first, the API redirect if that fails (an expired link). */
-function PhotoTile({ photo, index, placeName, bg }: { photo: PhotoItem; index: number; placeName: string; bg: string }) {
+function PhotoTile({ photo, index, placeName, bg, style }: { photo: PhotoItem; index: number; placeName: string; bg: string; style?: object }) {
   const [uri, setUri] = useState(photo.uri);
   return (
-    <View style={[s.photo, { backgroundColor: bg }]}>
+    <View style={[s.photo, style, { backgroundColor: bg }]}>
       <Image
         source={{ uri }}
         style={StyleSheet.absoluteFill}
@@ -888,7 +970,16 @@ const s = StyleSheet.create({
   googleRow: { flexDirection: "row", alignItems: "center", paddingVertical: 12 },
   googleText: { fontSize: 12, fontWeight: "400" },
   skelDot: { width: 18, height: 18, borderRadius: 9 },
-  placeActions: { justifyContent: "space-around", paddingHorizontal: 18, paddingTop: 16 },
+  placeActions: { justifyContent: "space-around", paddingHorizontal: 18, paddingBottom: 12 },
+  placeSegment: { flexDirection: "row", marginHorizontal: 18, marginBottom: 10, padding: 3, borderRadius: 12 },
+  placeSegBtn: { flex: 1, alignItems: "center", paddingVertical: 7, borderRadius: 9 },
+  placeSegText: { fontSize: 13, fontWeight: "700" },
+  // The Navigo details line up with everything else in the sheet (18 pt sides).
+  navigoBlock: { paddingHorizontal: 18, paddingTop: 16, gap: 12 },
+  photoGridWrap: { paddingHorizontal: 18, paddingTop: 4, paddingBottom: 12 },
+  photoGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  gridPhoto: { width: GRID_TILE, height: Math.round(GRID_TILE * 0.75) },
+  gridEmpty: { fontSize: 13, lineHeight: 19, paddingTop: 14 },
 
   footerRow: { flexDirection: "row", gap: 10 },
   bigBtn: { height: 50, borderRadius: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7 },
