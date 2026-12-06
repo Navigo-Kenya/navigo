@@ -3,6 +3,7 @@
 // native style packs (light + dark). Mapbox then serves those tiles
 // automatically whenever the device is offline — no manual tile plumbing.
 import { ScreenHeader } from "@/components/app/ScreenHeader";
+import { KENYA_MAP_LIMITS } from "@/constants/mapLimits";
 import { formatBytes } from "@/services/offlineTiles";
 import {
   PACK_MAX_ZOOM,
@@ -220,6 +221,7 @@ export default function OfflineMaps() {
             >
               <Camera
                 ref={cameraRef}
+                {...KENYA_MAP_LIMITS}
                 defaultSettings={{ centerCoordinate: [36.8219, -1.2921], zoomLevel: 10.5 }}
               />
             </MapView>

@@ -1,5 +1,6 @@
 // app/route.tsx
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { KENYA_MAP_LIMITS } from "@/constants/mapLimits";
 import {
   ActivityIndicator,
   Animated,
@@ -1610,6 +1611,7 @@ export default function MultiModalRoutePlannerScreen() {
           >
             <MapboxCamera
               ref={mapCameraRef}
+              {...KENYA_MAP_LIMITS}
               defaultSettings={{
                 centerCoordinate: [
                   fromLoc?.lng ?? 36.8172,
