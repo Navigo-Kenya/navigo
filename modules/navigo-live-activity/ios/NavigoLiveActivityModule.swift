@@ -5,6 +5,8 @@ import ActivityKit
 public class NavigoLiveActivityModule: Module {
     // Type-erased so the file compiles on iOS < 16.
     private var activityId: String? = nil
+    // Why the last start didn't work, for the app's log (nil after a success).
+    private var lastError: String? = nil
 
     public func definition() -> ModuleDefinition {
         Name("NavigoLiveActivity")
@@ -17,9 +19,19 @@ public class NavigoLiveActivityModule: Module {
             return false
         }
 
+        Function("lastError") { () -> String? in
+            return self.lastError
+        }
+
         AsyncFunction("startActivity") { (destination: String, state: [String: Any]) async -> Bool in
-            guard #available(iOS 16.1, *) else { return false }
-            guard ActivityAuthorizationInfo().areActivitiesEnabled else { return false }
+            guard #available(iOS 16.1, *) else {
+                self.lastError = "iOS 16.1 or later is needed"
+                return false
+            }
+            guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+                self.lastError = "Live Activities are off for Navigo (Settings > Navigo > Live Activities)"
+                return false
+            }
 
             // End any running activity first.
             if let id = self.activityId {
@@ -42,8 +54,10 @@ public class NavigoLiveActivityModule: Module {
                     pushType: nil
                 )
                 self.activityId = activity.id
+                self.lastError = nil
                 return true
             } catch {
+                self.lastError = "ActivityKit refused the request: \(error)"
                 return false
             }
         }

@@ -1,7 +1,7 @@
 {
   "type": "widget",
   "name": "NavigoWidgets",
-  "bundleId": "com.navigo.ke.widgets",
+  "bundleIdentifier": ".widget",
   "deploymentTarget": "16.4",
   "frameworks": ["WidgetKit", "SwiftUI", "ActivityKit"],
   "entitlements": {

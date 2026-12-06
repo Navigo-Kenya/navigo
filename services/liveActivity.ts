@@ -20,6 +20,7 @@ import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import {
   isLiveActivitySupported,
+  liveActivityProblem,
   startNavActivity,
   updateNavActivity,
   stopNavActivity,
@@ -270,6 +271,10 @@ export const LiveActivity = {
     lastPushAt = Date.now();
     if (Platform.OS === "ios" && isLiveActivitySupported()) {
       if (await startNavActivity(destination, first)) return;
+    }
+    // On a dev build, say why the lock screen gets a plain notification instead.
+    if (Platform.OS === "ios" && __DEV__) {
+      console.warn(`[Live Activity] Not shown, using a notification instead: ${liveActivityProblem()}`);
     }
     await ensureChannel().catch(() => {});
     await show(first);
