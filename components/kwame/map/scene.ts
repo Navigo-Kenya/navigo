@@ -109,6 +109,9 @@ export function journeyScene(journeys: KwameJourney[], chosen: number, from?: { 
   };
 }
 
+/** Rider reports on Kwame's maps. */
+export const REPORT_RED = "#E5484D";
+
 export function pinsScene(pins: ScenePin[], around?: { lat: number; lng: number } | null, zoom = 15): Scene {
   const pts = pins.map((p) => p.coord);
   if (around && pins.length > 1) pts.push([around.lng, around.lat]);
@@ -129,7 +132,9 @@ export function sceneFor(card: KwameCard, chosen = 0, placeColor?: (category: st
     case "stops":
       return pinsScene(card.items.map((s, i) => ({ id: `stop:${s.id}`, label: "", coord: [s.lng, s.lat], color: STOP_BLUE, name: s.name, index: i })), card.center, 16);
     case "map":
-      return pinsScene(card.pins.map((p, i) => ({ id: `pin:${i}`, label: "", coord: [p.lng, p.lat], color: ORANGE, name: p.name, index: i })), card.center, card.zoom || 15);
+      return pinsScene(card.pins.map((p, i) => ({
+        id: `pin:${i}`, label: p.kind === "report" ? "!" : "", coord: [p.lng, p.lat], color: p.kind === "report" ? REPORT_RED : ORANGE, name: p.name, index: i,
+      })), card.center, card.zoom || 15);
     default:
       return null;
   }

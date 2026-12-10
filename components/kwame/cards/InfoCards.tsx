@@ -14,7 +14,7 @@ import { useMapIntentStore } from "@/store/mapIntentStore";
 import { getRouteColor } from "@/utils/mapHelpers";
 import type { KwameCard, KwameLine } from "@/services/kwame";
 import { KwameMap } from "../map/KwameMap";
-import { sceneFor, STOP_BLUE } from "../map/scene";
+import { REPORT_RED, sceneFor, STOP_BLUE } from "../map/scene";
 import { distanceLabel, ORANGE, type KwamePalette } from "../theme";
 
 type Card<T extends KwameCard["type"]> = Extract<KwameCard, { type: T }>;
@@ -95,6 +95,24 @@ const lineColor = (l: KwameLine) => {
   return /^[0-9a-f]{6}$/i.test(c) && c.toLowerCase() !== "ffffff" ? `#${c}` : getRouteColor(l.number ?? l.name ?? "");
 };
 
+/** "5 min · 20 min", or why nothing leaves. */
+function nextLabel(l: KwameLine): string {
+  const d = l.departures ?? [];
+  if (d.length) return d.map((x) => (x.in_min < 1 ? "Now" : `${x.in_min} min`)).join(" · ");
+  if (l.status === "ended") return "No more today";
+  if (l.status === "not_running_today") return "Not running today";
+  return "No times";
+}
+
+function LineBadge({ l }: { l: KwameLine }) {
+  return (
+    <View style={[s.lineBadge, { backgroundColor: lineColor(l) }]}>
+      <Icon name={l.type === 2 ? "train" : "bus"} size={11} color="#FFFFFF" />
+      <Text style={s.lineNum} numberOfLines={1}>{l.number ?? "•"}</Text>
+    </View>
+  );
+}
+
 export function LinesCard({ card, C, onAsk }: { card: Card<"lines">; C: KwamePalette; onAsk: (text: string) => void }) {
   const router = useRouter();
   if (!card.items.length) return null;
@@ -103,6 +121,83 @@ export function LinesCard({ card, C, onAsk }: { card: Card<"lines">; C: KwamePal
     useMapIntentStore.getState().show({ kind: "line", routeId: l.id });
     router.dismissTo("/(tabs)/map" as any);
   };
+
+  // Departures from a stop: a board, the soonest first.
+  if (card.departures) {
+    const rows = [...card.items].sort((a, b) => (a.departures?.[0]?.in_min ?? 9999) - (b.departures?.[0]?.in_min ?? 9999));
+    return (
+      <View style={[s.card, { backgroundColor: C.card, borderColor: C.line }]}>
+        <Head icon="time-outline" color={ORANGE} title={card.stop?.name ?? "Departures"} sub="Next departures · from timetables, matatus leave when full" C={C} />
+        <View>
+          {rows.map((l, i) => {
+            const d = l.departures ?? [];
+            const every = d[0]?.every_min;
+            return (
+              <Pressable
+                key={`${l.id}-${l.direction_id ?? 0}`}
+                onPress={() => open(l)}
+                onLongPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onAsk(`How often does the ${l.number ?? l.name} run?`); }}
+                style={({ pressed }) => [s.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line }, pressed && { backgroundColor: C.raised }]}
+                accessibilityRole="button"
+                accessibilityLabel={`Line ${l.number ?? ""} towards ${l.headsign ?? l.name ?? ""}: ${nextLabel(l)}. Opens it on the map; hold to ask Kwame`}
+              >
+                <LineBadge l={l} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={[s.rowTitle, { color: C.text }]} numberOfLines={1}>{l.headsign ?? l.name ?? ""}</Text>
+                  {(every != null || d[0]) && (
+                    <Text style={[s.rowSub, { color: C.sub }]} numberOfLines={1}>
+                      {[d[0] ? `at ${d[0].time}` : null, every ? `about every ${every} min` : null].filter(Boolean).join(" · ")}
+                    </Text>
+                  )}
+                </View>
+                <Text style={[s.next, { color: d.length ? (d[0].in_min <= 5 ? ORANGE : C.text) : C.faint }]} numberOfLines={1}>{nextLabel(l)}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+    );
+  }
+
+  // One line in detail: its ends, how often, its hours and fare.
+  const one = card.items.length === 1 && card.items[0].ends ? card.items[0] : null;
+  if (one) {
+    const facts = [
+      one.every_min ? { icon: "refresh" as IconName, text: `Every ${one.every_min} min` } : null,
+      one.first && one.last ? { icon: "time-outline" as IconName, text: `${one.first}–${one.last}` } : null,
+      one.fare ? { icon: "cash-outline" as IconName, text: one.fare } : null,
+    ].filter(Boolean) as { icon: IconName; text: string }[];
+    return (
+      <View style={[s.card, { backgroundColor: C.card, borderColor: C.line }]}>
+        <Pressable onPress={() => open(one)} style={s.head} accessibilityRole="button" accessibilityLabel={`Line ${one.number ?? ""}. Open it on the map`}>
+          <LineBadge l={one} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[s.title, { color: C.text }]} numberOfLines={1}>{one.name ?? one.number}</Text>
+            {!!one.agency && <Text style={[s.sub, { color: C.sub }]} numberOfLines={1}>{one.agency}</Text>}
+          </View>
+          <Icon name="map-outline" size={16} color={C.sub} />
+        </Pressable>
+        {(one.ends ?? []).map((e) => (
+          <View key={`${e.from}-${e.to}`} style={[s.endRow]}>
+            <Icon name="arrow-forward" size={13} color={C.sub} />
+            <Text style={[s.rowSub, { color: C.text, flex: 1 }]} numberOfLines={1}>{e.from} → {e.to}</Text>
+            <Text style={[s.rowSub, { color: C.faint }]}>{e.stops} stops</Text>
+          </View>
+        ))}
+        {facts.length > 0 && (
+          <View style={[s.facts, s.pad]}>
+            {facts.map((f) => (
+              <View key={f.text} style={[s.fact, { backgroundColor: C.raised }]}>
+                <Icon name={f.icon} size={13} color={C.sub} />
+                <Text style={[s.factText, { color: C.text }]}>{f.text}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+      </View>
+    );
+  }
+
   return (
     <View style={[s.card, { backgroundColor: C.card, borderColor: C.line }]}>
       <Head icon="git-network-outline" color={ORANGE} title={card.stop ? card.stop.name : "Lines"} sub={`${card.items.length} line${card.items.length > 1 ? "s" : ""} stop here`} C={C} />
@@ -116,10 +211,7 @@ export function LinesCard({ card, C, onAsk }: { card: Card<"lines">; C: KwamePal
             accessibilityRole="button"
             accessibilityLabel={`Line ${l.number ?? ""} ${l.name ?? ""}. Opens it on the map; hold to ask Kwame`}
           >
-            <View style={[s.lineBadge, { backgroundColor: lineColor(l) }]}>
-              <Icon name={l.type === 2 ? "train" : "bus"} size={11} color="#FFFFFF" />
-              <Text style={s.lineNum} numberOfLines={1}>{l.number ?? "•"}</Text>
-            </View>
+            <LineBadge l={l} />
             {!!l.name && <Text style={[s.lineName, { color: C.text }]} numberOfLines={1}>{l.name}</Text>}
           </PressableScale>
         ))}
@@ -176,12 +268,23 @@ export function SpotCard({ card, onAsk, ...m }: MapProps & { card: Card<"map">; 
   const scene = useMemo(() => sceneFor(card), [card]);
   const { C } = m;
   if (!scene) return null;
-  const one = card.pins.length === 1 ? card.pins[0] : null;
+  const reports = card.pins.some((p) => p.kind === "report");
+  // A venue's card leads to the venue itself; a single place to that place.
+  const one = card.venue ? { name: card.title } : card.pins.length === 1 && !reports ? card.pins[0] : null;
+  const sub = reports
+    ? `${card.pins.length} report${card.pins.length > 1 ? "s" : ""} from riders and traffic`
+    : card.venue ? "Indoor map by Navigo" : card.pins.length > 1 ? `${card.pins.length} spots` : null;
   return (
     <View style={[s.card, { backgroundColor: C.card, borderColor: C.line }]}>
-      <Head icon="map" color={ORANGE} title={card.title || one?.name || "On the map"} sub={card.pins.length > 1 ? `${card.pins.length} spots` : null} C={C} />
+      <Head icon={reports ? "warning-outline" : card.venue ? "business-outline" : "map"} color={reports ? REPORT_RED : ORANGE} title={card.title || one?.name || "On the map"} sub={sub} C={C} />
       <View style={s.pad}>
-        <KwameMap scene={scene} live={m.live} width={m.width - 20} height={170} dark={C.dark} onActivate={m.onActivate} onExpand={m.onExpand} onTouching={m.onTouching} onPressPin={(i) => card.pins[i] && onAsk(`Take me to ${card.pins[i].name}`)} showUser />
+        <KwameMap scene={scene} live={m.live} width={m.width - 20} height={170} dark={C.dark} onActivate={m.onActivate} onExpand={m.onExpand} onTouching={m.onTouching}
+          onPressPin={(i) => {
+            const p = card.pins[i];
+            if (!p) return;
+            onAsk(p.kind === "report" ? `Tell me more about the ${p.name.toLowerCase()} report` : p.kind === "venue" ? `How do I get to ${p.name.split(" · ")[0]} inside ${card.title}?` : `Take me to ${p.name}`);
+          }}
+          showUser />
       </View>
       {one && (
         <View style={s.pad}>
@@ -225,6 +328,8 @@ export function ChoosePlaceCard({ card, C, onAsk }: { card: Card<"choose_place">
 }
 
 const s = StyleSheet.create({
+  next: { fontSize: 13.5, fontWeight: "800", maxWidth: 130 },
+  endRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14 },
   card: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, paddingVertical: 10, gap: 10, overflow: "hidden" },
   head: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12 },
   headIcon: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },

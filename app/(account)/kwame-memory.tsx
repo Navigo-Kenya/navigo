@@ -1,33 +1,36 @@
 // app/(account)/kwame-memory.tsx
-// Transparency screen: everything Kwame persistently remembers about the
-// user (stated preferences), with per-item and bulk delete.
+//
+// What Kwame knows: what he has picked up from the rider's trips and saved
+// places (home, work, the trips they make again and again, the lines they
+// ride), what they asked him to remember, and a switch for each source he
+// may use. A switch that's off is kept on the account and enforced by the
+// server; the phone also stops sending its position or calendar. "Forget
+// everything" deletes the memories and every chat with Kwame.
 import { ScreenHeader } from "@/components/app/ScreenHeader";
-import api from "@/services/apiClient";
-import { useEffect, useState } from "react";
+import { Icon, type IconName } from "@/components/icons/Icon";
+import { forgetKwameMemory, getKwameKnows, type KwameKnows, type KwameSourceKey } from "@/services/kwame";
+import { useAuthStore } from "@/store/authStore";
+import { useKwameSettingsStore } from "@/store/kwameSettingsStore";
+import { useKwameStore } from "@/store/kwameStore";
+import { useRouter } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   View,
   useColorScheme,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Icon } from "@/components/icons/Icon";
 
 const ORANGE = "#FF6F00";
-const GREY   = "#8E8E93";
+const GREY = "#8E8E93";
 const DANGER = "#FF3B30";
-
-interface MemoryItem {
-  id: number;
-  kind: string;
-  content: string;
-  source: string;
-  created_at: string;
-}
 
 function makeC(dark: boolean) {
   return {
@@ -37,58 +40,138 @@ function makeC(dark: boolean) {
     subText:  dark ? GREY      : "#4B5563",
     hairline: dark ? "#2C2C2E" : "#E5E7EB",
     soft:     dark ? "rgba(255,111,0,0.15)" : "#FFF3E0",
+    field:    dark ? "#2C2C2E" : "#F2F2F7",
   };
 }
+type P = ReturnType<typeof makeC>;
 
-export default function KwameMemoryScreen() {
-  const dark   = useColorScheme() === "dark";
-  const C      = makeC(dark);
+const SOURCES: { key: KwameSourceKey; icon: IconName; label: string; desc: string }[] = [
+  { key: "trips",    icon: "time-outline",     label: "Trip history",      desc: "The trips you plan, to know your usual ones and the lines you ride." },
+  { key: "saved",    icon: "bookmark-outline", label: "Saved places",      desc: "Home, work and your lists, so “home” just works." },
+  { key: "location", icon: "locate",           label: "Location",          desc: "Where you are when you ask, to plan from here and find what's near." },
+  { key: "calendar", icon: "calendar-outline", label: "Calendar",          desc: "Your next day's events, for “get me to my meeting”." },
+  { key: "progress", icon: "trophy-outline",   label: "Points and quests", desc: "Your points, league, streak and today's quests." },
+  { key: "memories", icon: "sparkles",         label: "Memories",          desc: "What you tell him to remember about how you travel." },
+];
+
+interface Learned { icon: IconName; title: string; sub: string | null; saved?: boolean }
+
+function Section({ title, note, C, children }: { title: string; note?: string; C: P; children: React.ReactNode }) {
+  return (
+    <View style={{ gap: 8 }}>
+      <Text style={[s.sectionTitle, { color: C.subText }]}>{title}</Text>
+      <View style={[s.card, { backgroundColor: C.card }]}>{children}</View>
+      {note ? <Text style={[s.note, { color: C.subText }]}>{note}</Text> : null}
+    </View>
+  );
+}
+
+function Fact({ icon, title, sub, C, first, onPress, onDelete }: {
+  icon: IconName; title: string; sub?: string | null; C: P; first?: boolean; onPress?: () => void; onDelete?: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      style={({ pressed }) => [s.row, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.hairline }, pressed && onPress ? { backgroundColor: C.field } : null]}
+      accessibilityRole={onPress ? "button" : undefined}
+    >
+      <View style={[s.rowIcon, { backgroundColor: C.soft }]}>
+        <Icon name={icon} size={16} color={ORANGE} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={[s.rowLabel, { color: C.text }]}>{title}</Text>
+        {sub ? <Text style={[s.rowDesc, { color: C.subText }]}>{sub}</Text> : null}
+      </View>
+      {onDelete ? (
+        <Pressable onPress={onDelete} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Forget “${title}”`}>
+          <Icon name="trash-outline" size={18} color={DANGER} />
+        </Pressable>
+      ) : onPress ? (
+        <Icon name="chevron-forward" size={16} color={C.subText} />
+      ) : null}
+    </Pressable>
+  );
+}
+
+function Empty({ text, C }: { text: string; C: P }) {
+  return <Text style={[s.empty, { color: C.subText }]}>{text}</Text>;
+}
+
+export default function WhatKwameKnowsScreen() {
+  const dark = useColorScheme() === "dark";
+  const C = makeC(dark);
   const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const signedIn = !!useAuthStore((st) => st.token);
+  const sources = useKwameSettingsStore((st) => st.settings.sources);
 
-  const [items, setItems]     = useState<MemoryItem[]>([]);
+  const [knows, setKnows] = useState<KwameKnows | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [forgetting, setForgetting] = useState(false);
 
-  const load = async () => {
+  const load = useCallback(async () => {
+    setFailed(false);
     try {
-      const res = await api.get<{ data: MemoryItem[] }>("/user/kwame-memory");
-      setItems(res.data.data ?? []);
+      const k = await getKwameKnows();
+      setKnows(k);
+      // The account's switches are the truth (another phone may have changed them).
+      await useKwameSettingsStore.getState().load();
+      useKwameSettingsStore.setState((st) => ({ settings: { ...st.settings, sources: k.sources } }));
     } catch {
-      // Guest / network error — show empty state.
+      setFailed(true);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    if (signedIn) load();
+    else setLoading(false);
+  }, [signedIn, load]);
 
-  const deleteOne = async (id: number) => {
-    const prev = items;
-    setItems((p) => p.filter((m) => m.id !== id));
+  const toggle = async (key: KwameSourceKey, on: boolean) => {
     try {
-      await api.delete(`/user/kwame-memory/${id}`);
+      await useKwameSettingsStore.getState().setSource(key, on);
+      if (key === "trips" || key === "saved" || key === "memories") load();
     } catch {
-      setItems(prev);
-      Alert.alert("Error", "Could not delete this memory. Please try again.");
+      useKwameSettingsStore.setState((st) => ({ settings: { ...st.settings, sources: { ...st.settings.sources, [key]: !on } } }));
+      Alert.alert("Couldn't save that", "Check your connection and try again.");
     }
   };
 
-  const deleteAll = () => {
+  const forgetOne = async (id: number) => {
+    if (!knows) return;
+    const prev = knows;
+    setKnows({ ...knows, memories: knows.memories.filter((m) => m.id !== id) });
+    try {
+      await forgetKwameMemory(id);
+    } catch {
+      setKnows(prev);
+      Alert.alert("Couldn't forget that", "Check your connection and try again.");
+    }
+  };
+
+  const forgetEverything = () => {
     Alert.alert(
       "Forget everything?",
-      "Kwame will no longer remember any of your stated preferences.",
+      "Kwame forgets what you told him to remember and deletes all your chats with him, with their voice notes and photos. This can't be undone. Your saved places and trips stay.",
       [
         { text: "Cancel", style: "cancel" },
         {
-          text: "Forget all",
+          text: "Forget everything",
           style: "destructive",
           onPress: async () => {
-            const prev = items;
-            setItems([]);
+            setForgetting(true);
             try {
-              await api.delete("/user/kwame-memory");
+              await forgetKwameMemory();
+              await useKwameStore.getState().removeAll();
+              await load();
             } catch {
-              setItems(prev);
-              Alert.alert("Error", "Could not clear memory. Please try again.");
+              Alert.alert("Couldn't forget everything", "Check your connection and try again.");
+            } finally {
+              setForgetting(false);
             }
           },
         },
@@ -96,60 +179,97 @@ export default function KwameMemoryScreen() {
     );
   };
 
+  const p = knows?.profile;
+  const learned: Learned[] = [];
+  if (p?.home) learned.push({ icon: "home", title: `Home: ${p.home.name}`, sub: "Say “home” and he knows", saved: true });
+  if (p?.work) learned.push({ icon: "briefcase", title: `Work: ${p.work.name}`, sub: "Say “work” and he knows", saved: true });
+  for (const r of p?.routines ?? []) {
+    learned.push({
+      icon: "navigate",
+      title: `${r.from ? `${r.from} → ` : "To "}${r.to}`,
+      sub: [`${r.trips} times lately`, r.when, r.via ? `via ${r.via}` : null].filter(Boolean).join(" · "),
+    });
+  }
+  if (p?.lines.length) learned.push({ icon: "bus", title: `Often rides ${p.lines.join(", ")}`, sub: null });
+
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <ScreenHeader title="Kwame memory" C={C as any} />
+      <ScreenHeader title="What Kwame knows" C={C as any} />
       <ScrollView contentContainerStyle={[s.body, { paddingBottom: insets.bottom + 32 }]}>
         <View style={s.introRow}>
           <View style={[s.introIcon, { backgroundColor: C.soft }]}>
             <Icon name="sparkles" size={20} color={ORANGE} />
           </View>
           <Text style={[s.introText, { color: C.subText }]}>
-            When you tell Kwame a lasting preference ("I avoid CBD at night"),
-            it's remembered here and used to personalize future answers. Home,
-            work and frequent destinations come from your saved places and
-            trips — manage those in their own screens.
+            Kwame uses these to answer like someone who knows how you travel. Switch any of them off and he stops using it straight away.
           </Text>
         </View>
 
-        {loading ? (
+        {!signedIn ? (
+          <Section title="Sign in" C={C}>
+            <Empty text="Sign in and Kwame can learn your usual trips, use your saved places, and remember what you tell him. You choose what he uses here." C={C} />
+          </Section>
+        ) : loading ? (
           <ActivityIndicator color={ORANGE} style={{ marginTop: 40 }} />
-        ) : items.length === 0 ? (
-          <View style={s.empty}>
-            <Icon name="cloud-outline" size={36} color={GREY} />
-            <Text style={[s.emptyTitle, { color: C.text }]}>Nothing remembered yet</Text>
-            <Text style={[s.emptySub, { color: C.subText }]}>
-              Chat with Kwame and mention your travel preferences.
-            </Text>
-          </View>
+        ) : failed && !knows ? (
+          <Pressable onPress={() => { setLoading(true); load(); }} style={s.retry} accessibilityRole="button">
+            <Icon name="refresh" size={16} color={ORANGE} />
+            <Text style={[s.retryText, { color: ORANGE }]}>{"Couldn't load. Try again"}</Text>
+          </Pressable>
         ) : (
           <>
-            <View style={[s.card, { backgroundColor: C.card }]}>
-              {items.map((m, i) => (
-                <View key={m.id}>
-                  {i > 0 && <View style={[s.divider, { backgroundColor: C.hairline }]} />}
-                  <View style={s.memRow}>
-                    <Icon
-                      name={m.kind === "preference" ? "options-outline" : "information-circle-outline"}
-                      size={16}
-                      color={ORANGE}
-                    />
-                    <View style={{ flex: 1 }}>
-                      <Text style={[s.memText, { color: C.text }]}>{m.content}</Text>
-                      <Text style={[s.memMeta, { color: C.subText }]}>
-                        {new Date(m.created_at).toLocaleDateString()}
-                      </Text>
-                    </View>
-                    <Pressable onPress={() => deleteOne(m.id)} hitSlop={10}>
-                      <Icon name="trash-outline" size={18} color={DANGER} />
-                    </Pressable>
+            <Section
+              title="What he's picked up"
+              note={!sources.trips || !sources.saved ? "Some sources are off, so he knows less." : "From the trips you plan and the places you save."}
+              C={C}
+            >
+              {learned.length ? learned.map((f, i) => (
+                <Fact
+                  key={f.title}
+                  icon={f.icon}
+                  title={f.title}
+                  sub={f.sub}
+                  C={C}
+                  first={i === 0}
+                  onPress={f.saved ? () => router.push("/(account)/saved-places" as any) : undefined}
+                />
+              )) : <Empty text="Nothing yet. Save home and work, and plan a few trips." C={C} />}
+            </Section>
+
+            <Section title="What you asked him to remember" C={C}>
+              {knows?.memories.length ? knows.memories.map((m, i) => (
+                <Fact key={m.id} icon="options-outline" title={m.content} sub={new Date(m.created_at).toLocaleDateString()} C={C} first={i === 0} onDelete={() => forgetOne(m.id)} />
+              )) : (
+                <Empty
+                  text={sources.memories ? "Nothing yet. Tell him something lasting, like “I avoid town at night”." : "Memories are off: he doesn't keep anything you tell him."}
+                  C={C}
+                />
+              )}
+            </Section>
+
+            <Section title="What Kwame can use" note="Only what a question needs goes into his answer. Your switches follow your account to any phone." C={C}>
+              {SOURCES.map((src, i) => (
+                <View key={src.key} style={[s.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.hairline }]}>
+                  <View style={[s.rowIcon, { backgroundColor: C.field }]}>
+                    <Icon name={src.icon} size={16} color={C.text} />
                   </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={[s.rowLabel, { color: C.text }]}>{src.label}</Text>
+                    <Text style={[s.rowDesc, { color: C.subText }]}>{src.desc}</Text>
+                  </View>
+                  <Switch
+                    value={sources[src.key]}
+                    onValueChange={(v) => toggle(src.key, v)}
+                    trackColor={{ true: ORANGE, false: undefined }}
+                    thumbColor={Platform.OS === "android" ? "#FFFFFF" : undefined}
+                    accessibilityLabel={src.label}
+                  />
                 </View>
               ))}
-            </View>
+            </Section>
 
-            <Pressable onPress={deleteAll} style={s.forgetAll}>
-              <Icon name="trash-outline" size={16} color={DANGER} />
+            <Pressable onPress={forgetEverything} disabled={forgetting} style={s.forgetAll} accessibilityRole="button">
+              {forgetting ? <ActivityIndicator size="small" color={DANGER} /> : <Icon name="trash-outline" size={16} color={DANGER} />}
               <Text style={s.forgetAllText}>Forget everything</Text>
             </Pressable>
           </>
@@ -160,20 +280,22 @@ export default function KwameMemoryScreen() {
 }
 
 const s = StyleSheet.create({
-  body:      { paddingHorizontal: 16, paddingTop: 16, gap: 16 },
+  body:      { paddingHorizontal: 16, paddingTop: 16, gap: 20 },
   introRow:  { flexDirection: "row", gap: 12, alignItems: "flex-start" },
   introIcon: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
   introText: { flex: 1, fontSize: 13, lineHeight: 19 },
 
-  card:    { borderRadius: 14, overflow: "hidden" },
-  divider: { height: StyleSheet.hairlineWidth, marginLeft: 44 },
-  memRow:  { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 13 },
-  memText: { fontSize: 14.5, lineHeight: 20 },
-  memMeta: { fontSize: 11.5, marginTop: 2 },
+  sectionTitle: { fontSize: 12.5, fontWeight: "700", letterSpacing: 0.4, textTransform: "uppercase", paddingHorizontal: 4 },
+  note:         { fontSize: 12, lineHeight: 17, paddingHorizontal: 4 },
+  card:         { borderRadius: 14, overflow: "hidden" },
+  row:          { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 12 },
+  rowIcon:      { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
+  rowLabel:     { fontSize: 14.5, fontWeight: "600", lineHeight: 20 },
+  rowDesc:      { fontSize: 12.5, lineHeight: 17, marginTop: 1 },
+  empty:        { fontSize: 13, lineHeight: 19, paddingHorizontal: 14, paddingVertical: 14 },
 
-  empty:      { alignItems: "center", paddingTop: 60, gap: 8 },
-  emptyTitle: { fontSize: 16, fontWeight: "700" },
-  emptySub:   { fontSize: 13 },
+  retry:     { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 40 },
+  retryText: { fontSize: 14, fontWeight: "600" },
 
   forgetAll:     { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 10 },
   forgetAllText: { color: DANGER, fontSize: 14, fontWeight: "600" },

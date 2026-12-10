@@ -71,16 +71,36 @@ export interface KwamePlace {
   website?: string | null;
 }
 
+/** A pin on a map card: a place, a rider report (kind "report", its type in report), or a spot inside a venue. */
+export type KwamePin = KwameEnd & { kind?: "report" | "venue"; report?: string };
+
 export interface KwameStop { id: string; name: string; lat: number; lng: number; distance_m: number }
-export interface KwameLine { id: string; number: string | null; name: string | null; color: string | null; type: number | null }
+/** A departure from a stop: its time ("07:42"), minutes away, and the headway when the line runs by frequency. */
+export interface KwameDeparture { time: string; in_min: number; every_min: number | null }
+
+export interface KwameLine {
+  id: string; number: string | null; name: string | null; color: string | null; type: number | null;
+  /** At a stop (get_stop_departures): the direction, the next departures and why there are none. */
+  direction_id?: number;
+  headsign?: string | null;
+  departures?: KwameDeparture[];
+  status?: "scheduled" | "ended" | "not_running_today" | string;
+  /** One line in detail (get_line): its ends, how often, first and last trips, a flat fare. */
+  agency?: string | null;
+  ends?: { from: string; to: string; stops: number; towards: string }[];
+  every_min?: string | null;
+  first?: string | null;
+  last?: string | null;
+  fare?: string | null;
+}
 export interface KwameSavedPlace { id: number; name: string; lat: number; lng: number; pin: string | null }
 
 export type KwameCard =
   | { type: "routes"; id: string; mode: string; from: KwameEnd; to: KwameEnd; journeys: KwameJourney[] }
   | { type: "places"; id: string; query: string; center: { lat: number; lng: number; name?: string | null }; items: KwamePlace[] }
   | { type: "stops"; id: string; center: { lat: number; lng: number }; items: KwameStop[] }
-  | { type: "lines"; id: string; stop: { id: string; name: string; lat: number; lng: number } | null; items: KwameLine[] }
-  | { type: "map"; id: string; title: string; center: { lat: number; lng: number }; zoom: number; pins: KwameEnd[] }
+  | { type: "lines"; id: string; stop: { id: string; name: string; lat: number; lng: number } | null; items: KwameLine[]; departures?: boolean }
+  | { type: "map"; id: string; title: string; center: { lat: number; lng: number }; zoom: number; pins: KwamePin[]; venue?: string }
   | {
       type: "weather"; id: string; location: string | null; condition: string | null; temperature_c: number | null;
       feels_like_c: number | null; rain_chance_pct: number | null; wind_kmh: number | null; humidity_pct: number | null; is_daytime: boolean | null;
@@ -317,16 +337,49 @@ export async function listVoices(): Promise<{ voices: KwameVoiceOption[]; defaul
 }
 
 /** Kwame's settings saved on the account (signed in): the voice, and autoplay of voice replies. */
-export async function getAccountKwameSettings(): Promise<{ voice: string | null; autoplay: boolean } | null> {
+/** What Kwame may use, from "What Kwame knows" (kept on the account; the server enforces it). */
+export type KwameSourceKey = "trips" | "saved" | "calendar" | "location" | "progress" | "memories";
+export type KwameSources = Record<KwameSourceKey, boolean>;
+export const ALL_SOURCES_ON: KwameSources = { trips: true, saved: true, calendar: true, location: true, progress: true, memories: true };
+
+export async function getAccountKwameSettings(): Promise<{ voice: string | null; autoplay: boolean; sources: KwameSources } | null> {
   if (!useAuthStore.getState().token) return null;
   const res = await api.get("/auth/settings", await auth());
   const k = res.data?.kwame ?? {};
-  return { voice: k.voice ?? null, autoplay: !!k.autoplay };
+  return { voice: k.voice ?? null, autoplay: !!k.autoplay, sources: { ...ALL_SOURCES_ON, ...(k.sources ?? {}) } };
 }
 
-export async function saveAccountKwameSettings(patch: { voice?: string | null; autoplay?: boolean }) {
+export async function saveAccountKwameSettings(patch: { voice?: string | null; autoplay?: boolean; sources?: Partial<KwameSources> }) {
   if (!useAuthStore.getState().token) return;
   await api.patch("/auth/settings", { kwame: patch }, await auth());
+}
+
+export interface KwameMemory { id: number; kind: string; content: string; source: string; created_at: string }
+export interface KwameRoutine { from: string | null; to: string; trips: number; when: string | null; via: string | null }
+export interface KwameKnows {
+  memories: KwameMemory[];
+  profile: {
+    home: { id: number; name: string } | null;
+    work: { id: number; name: string } | null;
+    routines: KwameRoutine[];
+    lines: string[];
+  };
+  sources: KwameSources;
+}
+
+/** Everything Kwame knows about the rider ("What Kwame knows"). */
+export async function getKwameKnows(): Promise<KwameKnows> {
+  const res = await api.get("/user/kwame-memory", await auth());
+  const d = res.data ?? {};
+  return {
+    memories: d.data ?? [],
+    profile: { home: null, work: null, routines: [], lines: [], ...(d.profile ?? {}) },
+    sources: { ...ALL_SOURCES_ON, ...(d.sources ?? {}) },
+  };
+}
+
+export async function forgetKwameMemory(id?: number) {
+  await api.delete(id == null ? "/user/kwame-memory" : `/user/kwame-memory/${id}`, await auth());
 }
 
 /** Where an answer came from, as the chips under it say. */
@@ -336,4 +389,5 @@ export const SOURCE_LABELS: Record<string, string> = {
   google: "Google",
   weather: "Weather",
   saved: "Your saved places",
+  traffic: "Traffic",
 };
