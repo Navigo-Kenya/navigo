@@ -22,6 +22,8 @@ import { RewardToast } from "@/components/contribution/RewardToast";
 import { ModerationSheet } from "@/components/moderation/ModerationSheet";
 import { InAppBanner } from "@/components/notifications/InAppBanner";
 import { NotificationPrimer } from "@/components/notifications/NotificationPrimer";
+import { KwameDock } from "@/components/kwame/dock/KwameDock";
+import { KwameVoiceHost } from "@/components/kwame/voice/KwameVoiceHost";
 import { useQuickActionRouting } from "expo-quick-actions/router";
 import Mapbox from "@rnmapbox/maps";
 import * as Sentry from "@sentry/react-native";
@@ -132,6 +134,10 @@ function RootLayout() {
         <RewardToast />
         {/* Report / block, opened by the "⋯" next to riders' content. */}
         <ModerationSheet />
+        {/* Kwame everywhere: talking to him keeps going across screens and
+            outside the app, and his button floats over the app. */}
+        <KwameVoiceHost />
+        <KwameDock />
       </QueryClientProvider>
     </SafeAreaProvider>
   );

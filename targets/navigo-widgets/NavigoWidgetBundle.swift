@@ -8,6 +8,7 @@ struct NavigoWidgetBundle: WidgetBundle {
         NavigoWidget()
         if #available(iOS 16.1, *) {
             NavigoLiveActivityWidget()
+            KwameVoiceLiveActivityWidget()
         }
     }
 }
