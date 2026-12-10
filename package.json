@@ -10,7 +10,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test": "jest",
-    "test:watch": "jest --watch"
+    "test:watch": "jest --watch",
+    "store": "node store/render.mjs"
   },
   "dependencies": {
     "@bacons/apple-targets": "^0.2.0",

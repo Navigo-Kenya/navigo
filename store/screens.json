@@ -1,0 +1,16 @@
+{
+  "_comment": "The store screenshots, in store order (docs: product/store-listing.md, Screenshots). One raw capture per screen in store/raw/<id>.png, from the app on a phone; `npm run store` frames them. Headline: one line break, as it's set.",
+  "screens": [
+    { "id": "1-routes",   "headline": "Every way\nto get there",            "band": "orange", "shows": "Route results, Westlands → South B, several matatu options" },
+    { "id": "2-get-off",  "headline": "Told when\nto get off",              "band": "dark",   "shows": "Guidance during a matatu ride, \"Get off at the next stage\" (the lock screen's Live Activity works too)" },
+    { "id": "3-kwame",    "headline": "Just ask\nKwame",                    "band": "orange", "shows": "Kwame answering a spoken question" },
+    { "id": "4-reports",  "headline": "What's happening\non the road",      "band": "dark",   "shows": "Map with rider reports (a jam, a police check)" },
+    { "id": "5-modes",    "headline": "Matatu, train,\ncoach or plane",     "band": "orange", "shows": "A mixed trip: matatu to the SGR terminus, then the train" },
+    { "id": "6-indoor",   "headline": "Find the right\ngate and floor",     "band": "dark",   "shows": "Indoor map of a mall with the route to a shop" }
+  ],
+  "sizes": {
+    "ios-6.9":  { "width": 1320, "height": 2868, "device": "iphone" },
+    "ios-6.5":  { "width": 1284, "height": 2778, "device": "iphone" },
+    "android":  { "width": 1080, "height": 1920, "device": "android" }
+  }
+}
