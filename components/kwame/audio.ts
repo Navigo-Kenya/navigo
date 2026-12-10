@@ -1,0 +1,88 @@
+// components/kwame/audio.ts
+//
+// Kwame's one audio player: a voice message played back, an answer read
+// aloud, Kwame speaking in voice mode. One thing plays at a time; whoever
+// starts playing stops the one before. The screen reads `useKwameAudio` to
+// show which bubble is playing and how far along it is.
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from "expo-audio";
+import { File, Paths } from "expo-file-system";
+import { create } from "zustand";
+import { AiService, type VoiceSettings } from "@/services/ai";
+
+interface AudioState {
+  /** What's playing: a message id, or "voice" in voice mode. */
+  playingId: string | null;
+  loadingId: string | null;
+  /** 0–1. */
+  progress: number;
+  rate: 1 | 1.5 | 2;
+}
+
+export const useKwameAudio = create<AudioState>(() => ({ playingId: null, loadingId: null, progress: 0, rate: 1 }));
+
+let player: AudioPlayer | null = null;
+let sub: { remove: () => void } | null = null;
+let onEnd: (() => void) | null = null;
+let fileSeq = 0;
+
+function finish() {
+  const cb = onEnd;
+  onEnd = null;
+  useKwameAudio.setState({ playingId: null, progress: 0 });
+  cb?.();
+}
+
+/** Writes base64 audio to a cache file (more reliable than a data: URI on both platforms). */
+export function audioFile(base64: string, mime: string): string {
+  const ext = /mpeg|mp3/.test(mime) ? "mp3" : /wav/.test(mime) ? "wav" : /ogg/.test(mime) ? "ogg" : "m4a";
+  const f = new File(Paths.cache, `kwame-${Date.now()}-${++fileSeq}.${ext}`);
+  f.write(base64, { encoding: "base64" });
+  return f.uri;
+}
+
+export async function play(id: string, uri: string, opts: { rate?: number; onEnd?: () => void } = {}) {
+  stop();
+  await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+  if (!player) player = createAudioPlayer(null, { updateInterval: 200 });
+  player.replace({ uri });
+  const rate = opts.rate ?? useKwameAudio.getState().rate;
+  try { player.setPlaybackRate(rate, "high"); } catch {}
+  onEnd = opts.onEnd ?? null;
+  sub?.remove();
+  sub = player.addListener("playbackStatusUpdate", (st) => {
+    if (useKwameAudio.getState().playingId !== id) return;
+    if (st.duration > 0) useKwameAudio.setState({ progress: Math.min(1, st.currentTime / st.duration) });
+    if (st.didJustFinish) finish();
+  });
+  useKwameAudio.setState({ playingId: id, loadingId: null, progress: 0 });
+  player.play();
+}
+
+export function stop() {
+  if (player && useKwameAudio.getState().playingId) {
+    try { player.pause(); } catch {}
+  }
+  onEnd = null;
+  useKwameAudio.setState({ playingId: null, loadingId: null, progress: 0 });
+}
+
+export function setRate(rate: 1 | 1.5 | 2) {
+  useKwameAudio.setState({ rate });
+  try { player?.setPlaybackRate(rate, "high"); } catch {}
+}
+
+/** Reads an answer aloud in Kwame's voice (POST /kwame/speak). A second tap stops it. */
+export async function readAloud(id: string, text: string, voice?: VoiceSettings) {
+  const st = useKwameAudio.getState();
+  if (st.playingId === id || st.loadingId === id) return stop();
+  stop();
+  useKwameAudio.setState({ loadingId: id });
+  try {
+    const clean = text.replace(/\*\*|__|`|#+\s/g, "").slice(0, 4500);
+    const { audio } = await AiService.speak(clean, voice);
+    if (useKwameAudio.getState().loadingId !== id) return;
+    await play(id, audioFile(audio, "audio/mpeg"), { rate: 1 });
+  } catch {
+    if (useKwameAudio.getState().loadingId === id) useKwameAudio.setState({ loadingId: null });
+  }
+}
