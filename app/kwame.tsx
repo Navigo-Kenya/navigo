@@ -121,7 +121,10 @@ export default function KwameScreen() {
         here.current = { lat: now.coords.latitude, lng: now.coords.longitude };
       } catch {}
     })();
-    getUpcomingCalendarEvents().then((ev) => { calendar.current = ev.length ? ev : null; }).catch(() => {});
+    useKwameSettingsStore.getState().load().then(() => {
+      if (!useKwameSettingsStore.getState().settings.sources.calendar) return;
+      getUpcomingCalendarEvents().then((ev) => { calendar.current = ev.length ? ev : null; }).catch(() => {});
+    });
     return () => {
       stopAudio();
       if (toastTimer.current) clearTimeout(toastTimer.current);
@@ -147,10 +150,12 @@ export default function KwameScreen() {
         eta: nav.etaIso ? new Date(nav.etaIso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null,
       };
     }
-    if (calendar.current) context.calendar_events = calendar.current;
+    // What the rider switched off in "What Kwame knows" stays on the phone.
+    const { sources } = useKwameSettingsStore.getState().settings;
+    if (calendar.current && sources.calendar) context.calendar_events = calendar.current;
     return {
-      lat: here.current?.lat,
-      lng: here.current?.lng,
+      lat: sources.location ? here.current?.lat : undefined,
+      lng: sources.location ? here.current?.lng : undefined,
       voice_settings: voiceSettingsOf(),
       context: Object.keys(context).length ? context : undefined,
     };

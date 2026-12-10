@@ -404,7 +404,7 @@ export default function Privacy() {
             onPress={exportData}
           />
           <Sep C={C} />
-          <Row C={C} icon="sparkles" label="What Kwame remembers" desc="See and delete the assistant's memories about you." onPress={() => router.push("/(account)/kwame-memory" as any)} />
+          <Row C={C} icon="sparkles" label="What Kwame knows" desc="What he uses about you, and switches for each." onPress={() => router.push("/(account)/kwame-memory" as any)} />
           {devTraces ? (
             <>
               <Sep C={C} />
