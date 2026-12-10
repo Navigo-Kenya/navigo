@@ -1,0 +1,11 @@
+{
+  "name": "kwame-audio-session",
+  "version": "1.0.0",
+  "description": "Voice-chat audio session for Kwame's voice mode on iOS: speaker, echo cancellation, so the rider can talk over Kwame",
+  "main": "src/index",
+  "types": "src/index",
+  "peerDependencies": {
+    "expo": "*",
+    "expo-modules-core": "*"
+  }
+}

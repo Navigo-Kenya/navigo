@@ -9,7 +9,7 @@ export interface KwameSettings {
   voice:              string | null;
   /** Play Kwame's spoken answer to a voice message as soon as it comes. Saved on the account too. */
   autoplayVoice:      boolean;
-  /** Voice mode: talking while Kwame speaks stops him (Android, which cancels his echo). */
+  /** Voice mode: talking while Kwame speaks stops him. */
   bargeIn:            boolean;
   /** The old Google voice name, sent until a voice of ours is chosen. */
   voiceName:          string;
