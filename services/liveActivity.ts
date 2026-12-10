@@ -11,11 +11,14 @@
 //   "You've arrived"            Sarit Centre
 //
 // One description of the moment (activityContent, pure and tested) shown
-// three ways, the first that works:
+// four ways, the first that works:
 //   1. iOS 16.1+: a Live Activity (lock screen and Dynamic Island), through
-//      the navigo-live-activity module and the widget in targets/navigo-widgets.
-//   2. Android: an ongoing notification with a progress bar, through notifee.
-//   3. Elsewhere: one expo-notifications notification, replaced in place.
+//      the navigo-live-activity module and the widget in targets/navigo-widgets:
+//      the trip as a track with your vehicle riding it, and the arrival.
+//   2. Android 16+: a Live Update (a chip in the status bar, the same track at
+//      the top of the shade), through modules/navigo-live-update.
+//   3. Older Android: an ongoing notification with a progress bar, through notifee.
+//   4. Elsewhere: one expo-notifications notification, replaced in place.
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import {
@@ -26,6 +29,7 @@ import {
   stopNavActivity,
   type NavActivityState,
 } from "navigo-live-activity";
+import { cancelLiveUpdate, isLiveUpdateSupported, showLiveUpdate } from "@/modules/navigo-live-update/src";
 import type { RouteSegment } from "@/services/route";
 import type { NavPhase } from "@/services/legPhase";
 
@@ -68,6 +72,45 @@ export interface JourneyMoment {
 export type ActivityContent = NavActivityState;
 
 const TRANSIT = new Set(["BUS", "BRT", "TRAM", "SUBWAY", "RAIL", "FERRY"]);
+
+/** The Navigo glyph for the mode (Android draws it on the track: modules/navigo-live-update). */
+export function modeGlyph(mode: string | null | undefined): string {
+  switch (mode) {
+    case "WALK": return "walk";
+    case "BUS": case "BRT": return "bus";
+    case "TRAM": case "SUBWAY": case "RAIL": return "train";
+    case "FERRY": return "boat";
+    case "BICYCLE": return "bicycle";
+    case "MOTORBIKE": return "motorbike";
+    case "CAR": return "car";
+    default: return "location";
+  }
+}
+
+const WALK_GREY = "#9CA3AF";
+
+/**
+ * The trip as a track: where each leg ends along it (by distance, or time when
+ * distances are missing, or evenly), in its colour, walking legs grey.
+ */
+export function journeyTrack(segments: RouteSegment[]): { legEnds: number[]; legColors: string[]; legWalk: boolean[] } {
+  if (!segments.length) return { legEnds: [], legColors: [], legWalk: [] };
+  const by = (k: "distance" | "duration") => segments.map((s) => Math.max(0, Number(s[k]) || 0));
+  let sizes = by("distance");
+  if (!sizes.some((v) => v > 0)) sizes = by("duration");
+  if (!sizes.some((v) => v > 0)) sizes = segments.map(() => 1);
+  const total = sizes.reduce((a, b) => a + b, 0);
+  let acc = 0;
+  const legEnds = sizes.map((v, i) => {
+    acc += v;
+    return i === sizes.length - 1 ? 1 : Math.round((acc / total) * 1000) / 1000;
+  });
+  return {
+    legEnds,
+    legColors: segments.map((s) => (s.mode === "WALK" ? WALK_GREY : TRANSIT.has(s.mode) ? hex(s.route_color) : ORANGE)),
+    legWalk: segments.map((s) => s.mode === "WALK"),
+  };
+}
 
 /** An SF Symbol for the mode (the Android notification uses the words). */
 export function modeSymbol(mode: string | null | undefined): string {
@@ -119,6 +162,9 @@ export function activityContent(m: JourneyMoment, now = Date.now()): ActivityCon
     : 0;
   const arrive = m.eta ? `arrive ${clock(m.eta)}` : "";
   const base = {
+    ...journeyTrack(m.segments),
+    glyph: modeGlyph(seg?.mode),
+    shortText: minutesLeft >= 0 ? `${minutesLeft} min` : "",
     lineName: "",
     lineColor: ORANGE,
     modeSymbol: modeSymbol(seg?.mode),
@@ -130,10 +176,10 @@ export function activityContent(m: JourneyMoment, now = Date.now()): ActivityCon
   };
 
   if (m.arrived) {
-    return { ...base, phase: "arrived", title: "You've arrived", subtitle: m.destination, modeSymbol: "flag.checkered", progress: 1, minutesLeft: 0 };
+    return { ...base, phase: "arrived", title: "You've arrived", subtitle: m.destination, modeSymbol: "flag.checkered", glyph: "location", shortText: "Arrived", progress: 1, minutesLeft: 0 };
   }
   if (m.paused) {
-    return { ...base, phase: "paused", title: "Trip paused", subtitle: `To ${m.destination}` };
+    return { ...base, phase: "paused", title: "Trip paused", subtitle: `To ${m.destination}`, shortText: "Paused" };
   }
 
   const onTransit = seg && TRANSIT.has(seg.mode);
@@ -141,11 +187,12 @@ export function activityContent(m: JourneyMoment, now = Date.now()): ActivityCon
     const stops = m.stopsRemaining ?? -1;
     const line = { lineName: lineOf(seg) ?? "", lineColor: hex(seg.route_color), stopsLeft: stops };
     if (stops >= 0 && stops <= 1) {
-      return { ...base, ...line, phase: "alight", title: stops === 0 ? "Get off now" : "Get off at the next stop", subtitle: seg.to?.name ?? m.destination };
+      return { ...base, ...line, phase: "alight", title: stops === 0 ? "Get off now" : "Get off at the next stop", subtitle: seg.to?.name ?? m.destination, shortText: stops === 0 ? "Get off" : "Next stop" };
     }
     const passing = m.currentStopName ? ` · passing ${m.currentStopName}` : "";
     return {
       ...base, ...line, phase: "ride",
+      shortText: stops > 1 ? `${stops} stops` : base.shortText,
       title: `${cap(lineLabel(seg))} to ${seg.to?.name ?? m.destination}`,
       subtitle: stops > 1 ? `${stops} stops left${passing}` : (arrive ? cap(arrive) : seg.headsign ? `Towards ${seg.headsign}` : ""),
     };
@@ -155,6 +202,7 @@ export function activityContent(m: JourneyMoment, now = Date.now()): ActivityCon
     const ride = onTransit ? seg : next;
     return {
       ...base, phase: "wait",
+      glyph: modeGlyph(ride?.mode),
       lineName: lineOf(ride) ?? "",
       lineColor: hex(ride?.route_color),
       modeSymbol: modeSymbol(ride?.mode),
@@ -217,7 +265,14 @@ async function show(c: ActivityContent): Promise<void> {
     if (await updateNavActivity(c)) return;
   }
   const when = c.etaEpoch ? `Arrive ${clock(new Date(c.etaEpoch * 1000))}` : "";
-  // 2. Android: an ongoing notification in the line's colour, with progress.
+  // 2. Android 16: a Live Update.
+  if (Platform.OS === "android" && isLiveUpdateSupported()) {
+    if (showLiveUpdate({
+      phase: c.phase, title: c.title, subtitle: c.subtitle, destination, arrive: c.phase === "arrived" ? "" : when,
+      shortText: c.shortText, glyph: c.glyph, lineColor: c.lineColor, progress: c.progress, legEnds: c.legEnds, legColors: c.legColors,
+    })) return;
+  }
+  // 3. Older Android: an ongoing notification in the line's colour, with progress.
   if (Platform.OS === "android" && notifee && AndroidCategoryMod && AndroidImportanceMod) {
     try {
       await notifee.displayNotification({
@@ -244,7 +299,7 @@ async function show(c: ActivityContent): Promise<void> {
       return;
     } catch { /* fall through */ }
   }
-  // 3. One notification, replaced in place.
+  // 4. One notification, replaced in place.
   try {
     await Notifications.scheduleNotificationAsync({
       identifier: NOTIF_ID,
@@ -297,6 +352,7 @@ export const LiveActivity = {
     if (Platform.OS === "ios" && isLiveActivitySupported()) {
       if (await stopNavActivity()) return;
     }
+    if (Platform.OS === "android" && isLiveUpdateSupported()) cancelLiveUpdate();
     if (Platform.OS === "android" && notifee) {
       await notifee.cancelNotification(NOTIF_ID).catch(() => {});
       return;

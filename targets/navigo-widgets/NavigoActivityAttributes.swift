@@ -30,6 +30,13 @@ public struct NavigoActivityAttributes: ActivityAttributes {
         /// How far along the whole journey, 0–1.
         public var progress: Double
         public var isPaused: Bool
+        /// The trip as a track, leg by leg: where each leg ends along it (0–1),
+        /// its colour ("#RRGGBB"), and whether it's on foot (drawn dotted).
+        public var legEnds: [Double]
+        public var legColors: [String]
+        public var legWalk: [Bool]
+        /// A few words for the Dynamic Island: "12 min", "3 stops", "Next stop".
+        public var shortText: String
     }
 
     public var destination: String

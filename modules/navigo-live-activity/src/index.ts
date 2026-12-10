@@ -28,6 +28,17 @@ export interface NavActivityState {
   /** How far along the whole journey, 0–1. */
   progress: number;
   isPaused: boolean;
+  /**
+   * The trip as a track, leg by leg: where each leg ends along it (0–1, by
+   * distance), its colour ("#RRGGBB") and whether it's on foot (drawn dotted).
+   */
+  legEnds: number[];
+  legColors: string[];
+  legWalk: boolean[];
+  /** The Navigo glyph riding the track on Android ("bus", "walk", "train"…). */
+  glyph: string;
+  /** A few words for the status bar chip and the Dynamic Island: "12 min", "3 stops", "Next stop". */
+  shortText: string;
 }
 
 let mod: {

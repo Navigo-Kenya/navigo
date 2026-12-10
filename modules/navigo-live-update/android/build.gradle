@@ -1,0 +1,17 @@
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+apply plugin: 'expo-module-gradle-plugin'
+
+android {
+    namespace 'expo.modules.navigoliveupdate'
+    // Notification.ProgressStyle and promoted (Live Update) notifications are Android 16 (API 36).
+    compileSdkVersion 36
+    defaultConfig {
+        minSdkVersion 26
+    }
+}
+
+dependencies {
+    implementation project(':expo-modules-core')
+    implementation "androidx.core:core-ktx:1.13.1"
+}

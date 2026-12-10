@@ -1,9 +1,9 @@
 // NavigoLiveActivityWidget.swift
 //
 // The journey on the lock screen and in the Dynamic Island, as ride apps show a
-// trip: what to do now, the line in its colour, stops or minutes left, the
-// arrival time counting down on its own, and how far along you are.
-// "Get off" turns the card orange. Data: NavigoActivityAttributes.ContentState,
+// trip: what to do now, the line in its colour, minutes left and the arrival,
+// and the trip as a track: each leg in its line's colour (walks dotted), the
+// changes marked, your vehicle riding it to the pin. "Get off" turns it orange. Data: NavigoActivityAttributes.ContentState,
 // written by the app (services/liveActivity.ts).
 import SwiftUI
 import WidgetKit
@@ -27,6 +27,7 @@ private extension NavigoActivityAttributes.ContentState {
     var done: Bool { phase == "arrived" }
     /// Short, for the Dynamic Island's right side: stops on a ride, else minutes.
     var shortLeft: String {
+        if !shortText.isEmpty { return shortText }
         if stopsLeft >= 0 && (phase == "ride" || phase == "alight") { return stopsLeft <= 1 ? "Next" : "\(stopsLeft) stops" }
         if minutesLeft >= 0 && !done { return minutesLeft == 0 ? "Now" : "\(minutesLeft) min" }
         return done ? "Here" : ""
@@ -58,41 +59,131 @@ struct ModeBadge: View {
     }
 }
 
-/// Arrival: the time, and a countdown iOS keeps running between updates.
+/// Arrival: minutes left, large, and the time. "Next stop" in orange when it's time to get off.
 @available(iOS 16.1, *)
 struct ArrivalView: View {
     let state: NavigoActivityAttributes.ContentState
+    var big: CGFloat = 26
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 1) {
+        VStack(alignment: .trailing, spacing: 0) {
+            if state.done {
+                Image(systemName: "checkmark.circle.fill").font(.system(size: big * 0.9)).foregroundColor(.green)
+            } else if state.urgent {
+                Text(state.shortLeft.isEmpty ? "Next stop" : state.shortLeft)
+                    .font(.system(size: big * 0.62, weight: .heavy, design: .rounded))
+                    .foregroundColor(kOrange)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            } else if state.minutesLeft >= 0 {
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text("\(state.minutesLeft)")
+                        .font(.system(size: big, weight: .heavy, design: .rounded).monospacedDigit())
+                    Text("min").font(.system(size: big * 0.5, weight: .bold, design: .rounded))
+                }
+            }
             if let eta = state.eta, !state.done {
                 Text(eta, style: .time)
-                    .font(.system(size: 17, weight: .bold).monospacedDigit())
-                Text(eta, style: .relative)
-                    .font(.caption2.monospacedDigit())
+                    .font(.caption.weight(.semibold).monospacedDigit())
                     .foregroundColor(.secondary)
-                    .multilineTextAlignment(.trailing)
-            } else if state.done {
-                Image(systemName: "checkmark.circle.fill").font(.title3).foregroundColor(.green)
             }
         }
     }
 }
 
-/// How far along the journey, in the line's colour.
+/// The trip as a track: each leg in its colour (walks dotted), the changes as
+/// dots, the pin at the end, and your vehicle riding it. What's ahead is faded.
 @available(iOS 16.1, *)
-struct JourneyBar: View {
+struct JourneyTrack: View {
     let state: NavigoActivityAttributes.ContentState
+    var height: CGFloat = 26
+
+    private typealias Leg = (start: Double, end: Double, color: Color, walk: Bool)
+
+    private var legs: [Leg] {
+        let ends = state.legEnds
+        guard !ends.isEmpty else { return [(start: 0, end: 1, color: state.tint, walk: false)] }
+        var out: [Leg] = []
+        var start = 0.0
+        for (i, e) in ends.enumerated() {
+            let end = i == ends.count - 1 ? 1 : min(1, max(start, e))
+            let hex = i < state.legColors.count ? state.legColors[i] : state.lineColor
+            let walk = i < state.legWalk.count ? state.legWalk[i] : false
+            out.append((start: start, end: end, color: Color(navigoHex: hex), walk: walk))
+            start = end
+        }
+        return out
+    }
 
     var body: some View {
         GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.primary.opacity(0.12))
-                Capsule().fill(state.tint)
-                    .frame(width: max(6, geo.size.width * min(1, max(0, state.progress))))
+            let r = height / 2
+            let w = max(1, geo.size.width - height)
+            let p = min(1, max(0, state.progress))
+            let ls = legs
+            ZStack(alignment: .topLeading) {
+                // The legs: faded ahead, full where you've been.
+                ZStack(alignment: .topLeading) {
+                    ForEach(0..<ls.count, id: \.self) { i in
+                        LegShape(x0: r + ls[i].start * w, x1: r + ls[i].end * w, y: r, walk: ls[i].walk)
+                            .stroke(ls[i].color, style: StrokeStyle(lineWidth: ls[i].walk ? 3.5 : 6, lineCap: .round, dash: ls[i].walk ? [0.1, 7] : []))
+                    }
+                }
+                .opacity(0.3)
+                ZStack(alignment: .topLeading) {
+                    ForEach(0..<ls.count, id: \.self) { i in
+                        LegShape(x0: r + ls[i].start * w, x1: r + ls[i].end * w, y: r, walk: ls[i].walk)
+                            .stroke(ls[i].color, style: StrokeStyle(lineWidth: ls[i].walk ? 3.5 : 6, lineCap: .round, dash: ls[i].walk ? [0.1, 7] : []))
+                    }
+                }
+                .mask(alignment: .leading) { Rectangle().frame(width: r + p * w) }
+                // Where you change.
+                ForEach(0..<max(0, ls.count - 1), id: \.self) { i in
+                    Circle()
+                        .fill(Color(.systemBackground))
+                        .overlay(Circle().stroke(Color.secondary, lineWidth: 2))
+                        .frame(width: 9, height: 9)
+                        .position(x: r + ls[i].end * w, y: r)
+                }
+                // Where you're going.
+                Image(systemName: "mappin.circle.fill")
+                    .font(.system(size: height * 0.78, weight: .bold))
+                    .foregroundColor(state.done ? .green : kOrange)
+                    .background(Circle().fill(Color.white).padding(2))
+                    .position(x: r + w, y: r)
+                // You.
+                if !state.done {
+                    ZStack {
+                        Circle().fill(Color.white)
+                        Circle().stroke(state.tint, lineWidth: 2.5)
+                        Image(systemName: state.modeSymbol)
+                            .font(.system(size: height * 0.46, weight: .bold))
+                            .foregroundColor(state.tint)
+                    }
+                    .frame(width: height, height: height)
+                    .shadow(color: Color.black.opacity(0.18), radius: 2, y: 1)
+                    .position(x: r + p * w, y: r)
+                }
             }
         }
-        .frame(height: 5)
+        .frame(height: height)
+    }
+}
+
+/// One leg of the track, a straight line.
+struct LegShape: Shape {
+    let x0: CGFloat
+    let x1: CGFloat
+    let y: CGFloat
+    let walk: Bool
+
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        // Rides leave a hair of room so neighbouring legs read as separate.
+        let gap: CGFloat = walk ? 0 : 1.5
+        p.move(to: CGPoint(x: x0 + gap, y: y))
+        p.addLine(to: CGPoint(x: max(x0 + gap, x1 - gap), y: y))
+        return p
     }
 }
 
@@ -104,7 +195,7 @@ struct NavigoLockScreenView: View {
 
     var body: some View {
         let st = context.state
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 12) {
                 ModeBadge(state: st)
                 VStack(alignment: .leading, spacing: 2) {
@@ -122,12 +213,11 @@ struct NavigoLockScreenView: View {
                 Spacer(minLength: 6)
                 ArrivalView(state: st)
             }
-            JourneyBar(state: st)
+            JourneyTrack(state: st)
             HStack(spacing: 4) {
-                Image(systemName: "mappin.circle.fill").font(.caption2).foregroundColor(.secondary)
-                Text(context.attributes.destination).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                Text(context.attributes.destination).font(.caption.weight(.semibold)).foregroundColor(.secondary).lineLimit(1)
                 Spacer()
-                Text("Navigo").font(.caption2.weight(.semibold)).foregroundColor(kOrange)
+                Text("Navigo").font(.caption2.weight(.bold)).foregroundColor(kOrange)
             }
         }
         .padding(16)
@@ -165,15 +255,12 @@ struct NavigoExpanded: View {
     let context: ActivityViewContext<NavigoActivityAttributes>
     var body: some View {
         let st = context.state
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             Text(st.title)
                 .font(.system(size: 16, weight: .bold))
                 .foregroundColor(st.urgent ? kOrange : .white)
                 .lineLimit(1)
-            if !st.subtitle.isEmpty {
-                Text(st.subtitle).font(.subheadline).foregroundColor(.secondary).lineLimit(1)
-            }
-            JourneyBar(state: st)
+            JourneyTrack(state: st, height: 22)
         }
         .padding(.horizontal, 6)
     }
@@ -194,7 +281,7 @@ struct NavigoLiveActivityWidget: Widget {
                     ModeBadge(state: context.state).padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    ArrivalView(state: context.state).padding(.trailing, 4)
+                    ArrivalView(state: context.state, big: 22).padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     NavigoExpanded(context: context)
