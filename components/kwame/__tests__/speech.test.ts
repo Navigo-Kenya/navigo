@@ -39,7 +39,8 @@ jest.mock("expo-file-system", () => {
 
 jest.mock("@/services/ai", () => ({ AiService: { speak: jest.fn() } }));
 
-import { play, speech, useKwameAudio } from "../audio";
+import { setAudioModeAsync } from "expo-audio";
+import { holdMic, play, speech, useKwameAudio } from "../audio";
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
@@ -118,5 +119,19 @@ describe("speech", () => {
     await finishPiece();
     expect(played).toEqual([expect.stringContaining("piece-"), "https://api.example/kwame/media/42/voice.m4a"]);
     expect(done).not.toHaveBeenCalled();
+  });
+});
+
+describe("the mic held open while Kwame speaks (talk to interrupt)", () => {
+  afterEach(() => holdMic(false));
+
+  it("leaves the audio session alone, so the recording isn't stopped (iOS)", async () => {
+    (setAudioModeAsync as jest.Mock).mockClear();
+    holdMic(true);
+    await play("voice", "file:///held.mp3");
+    expect(setAudioModeAsync).not.toHaveBeenCalled();
+    holdMic(false);
+    await play("voice", "file:///free.mp3");
+    expect(setAudioModeAsync).toHaveBeenCalledWith({ allowsRecording: false, playsInSilentMode: true });
   });
 });

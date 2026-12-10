@@ -10,6 +10,8 @@ import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from "expo-aud
 import { File, Paths } from "expo-file-system";
 import { create } from "zustand";
 import { AiService, type VoiceSettings } from "@/services/ai";
+import { Platform } from "react-native";
+import { hasVoiceChatSession } from "@/modules/kwame-audio-session/src";
 
 interface AudioState {
   /** What's playing: a message id, or "voice" in voice mode. */
@@ -22,7 +24,20 @@ interface AudioState {
 
 export const useKwameAudio = create<AudioState>(() => ({ playingId: null, loadingId: null, progress: 0, rate: 1 }));
 
+/**
+ * Talking over Kwame in voice mode: Android (its voice_communication source
+ * cancels his echo), and iOS builds with the voice-chat session (without it,
+ * recording while he plays moves him to the earpiece, echo and all).
+ */
+export const CAN_BARGE_IN = Platform.OS === "android" || hasVoiceChatSession;
+
 let player: AudioPlayer | null = null;
+/**
+ * Voice mode's microphone is open while Kwame speaks (barge-in): playing must
+ * leave the audio session alone. On iOS, setting it back to playback stops
+ * the recording and sends Kwame to the earpiece.
+ */
+let micHeld = false;
 let sub: { remove: () => void } | null = null;
 let onEnd: (() => void) | null = null;
 let fileSeq = 0;
@@ -46,7 +61,7 @@ export async function play(id: string, uri: string, opts: { rate?: number; onEnd
   // Anything but voice mode's next piece ends voice mode's speech.
   if (id === "voice") halt();
   else stop();
-  await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+  if (!micHeld) await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
   if (!player) player = createAudioPlayer(null, { updateInterval: 200 });
   player.replace({ uri });
   const rate = opts.rate ?? useKwameAudio.getState().rate;
@@ -60,6 +75,11 @@ export async function play(id: string, uri: string, opts: { rate?: number; onEnd
   });
   useKwameAudio.setState({ playingId: id, loadingId: null, progress: 0 });
   player.play();
+}
+
+/** Voice mode holds the microphone open while Kwame speaks (or lets it go). */
+export function holdMic(on: boolean) {
+  micHeld = on;
 }
 
 /** Stops what's playing, and voice mode's waiting pieces. */

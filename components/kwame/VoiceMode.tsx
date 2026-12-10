@@ -6,9 +6,11 @@
 // speech, measured against the room's own noise), sends what you said, and
 // Kwame speaks the answer sentence by sentence as it's written (a short
 // "one sec" while he looks something up); then it listens again if "Keep
-// listening" is on. Talk over him to interrupt (Android, which cancels his
-// echo; the level is learned from his own voice as he starts), or tap the
-// orb. Mute, Chat (back to the chat, the conversation stays) and End.
+// listening" is on. Talk over him to interrupt, or tap the orb: his echo is
+// cancelled (Android's voice_communication source; on iOS, the voice-chat
+// session of modules/kwame-audio-session, on the loudspeaker) and the level
+// to beat is learned from his own voice as he starts. Mute, Chat (back to
+// the chat, the conversation stays) and End.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from "react-native-reanimated";
@@ -20,7 +22,8 @@ import { Icon } from "@/components/icons/Icon";
 import { useKwameSettingsStore } from "@/store/kwameSettingsStore";
 import { useKwameStore } from "@/store/kwameStore";
 import type { KwameAudioChunk } from "@/services/kwame";
-import { speech, stop as stopAudio } from "./audio";
+import { resetSession, startVoiceChat } from "@/modules/kwame-audio-session/src";
+import { CAN_BARGE_IN, holdMic, speech, stop as stopAudio } from "./audio";
 import { ORANGE, type KwamePalette } from "./theme";
 
 // Android's voice-communication source cancels the phone's own speaker (Kwame's echo).
@@ -29,11 +32,7 @@ const RECORDING = {
   isMeteringEnabled: true, sampleRate: 16000, numberOfChannels: 1, bitRate: 32000,
   android: { ...RecordingPresets.HIGH_QUALITY.android, audioSource: "voice_communication" as const },
 };
-/**
- * Talking over Kwame. iOS isn't offered it: recording while playing there
- * moves his voice to the earpiece and nothing cancels his echo.
- */
-const CAN_BARGE_IN = Platform.OS === "android";
+
 const ECHO_LEARN_MS = 700;
 const BARGE_DB = 12;
 const BARGE_SAMPLES = 3;
@@ -78,6 +77,8 @@ function Inner({ C, onClose, sendVoice }: { C: KwamePalette; onClose: () => void
     if (!barge.current.on) return;
     barge.current.on = false;
     try { await recorder.stop(); } catch {}
+    holdMic(false);
+    resetSession();
   }, [recorder]);
 
   const listen = useCallback(async () => {
@@ -99,14 +100,30 @@ function Inner({ C, onClose, sendVoice }: { C: KwamePalette; onClose: () => void
     }
   }, [recorder, stopBargeIn]);
 
-  /** Kwame has started speaking: listen for the rider talking over him. */
+  /**
+   * Kwame is about to speak: open the mic to hear the rider talking over him.
+   * Resolves once it's ready (his first words wait for it: changing the iOS
+   * session under them would cut them off). Never rejects.
+   */
   const startBargeIn = useCallback(async () => {
     if (!CAN_BARGE_IN || !useKwameSettingsStore.getState().settings.bargeIn || mutedRef.current || barge.current.on) return;
+    holdMic(true);
     try {
-      await recorder.prepareToRecordAsync();
+      if (Platform.OS === "ios") {
+        // expo-audio stops recorders while recording isn't allowed, and prepares them in the default (earpiece) mode.
+        await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+        await recorder.prepareToRecordAsync();
+        startVoiceChat();
+      } else {
+        await recorder.prepareToRecordAsync();
+      }
       recorder.record();
       barge.current = { on: true, started: Date.now(), echo: [], loud: 0 };
-    } catch {}
+    } catch {
+      holdMic(false);
+      resetSession();
+      if (Platform.OS === "ios") await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+    }
   }, [recorder]);
 
   const afterSpeaking = useCallback(async () => {
@@ -127,18 +144,22 @@ function Inner({ C, onClose, sendVoice }: { C: KwamePalette; onClose: () => void
       const base64 = await new File(uri).base64();
       let spoke = false;
       const turn = ++turnRef.current;
+      // Kwame's pieces, in order, after the mic is ready to hear the rider over him.
+      let ready: Promise<void> = Promise.resolve();
+      const current = () => alive.current && turn === turnRef.current;
       speech.begin();
       await sendVoice({ base64, mime: "audio/mp4", uri, seconds: Math.round((Date.now() - startedAt) / 1000) }, (a) => {
         // A turn the rider talked over is over.
-        if (!alive.current || turn !== turnRef.current) return;
+        if (!current()) return;
         if (!spoke) {
           spoke = true;
           setPhase("speaking");
-          startBargeIn();
+          ready = startBargeIn();
         }
-        speech.push(a.base64, a.mime);
+        ready = ready.then(() => { if (current()) speech.push(a.base64, a.mime); });
       });
-      if (!alive.current || turn !== turnRef.current) return;
+      await ready;
+      if (!current()) return;
       if (spoke) {
         speech.end(afterSpeaking);
       } else {
@@ -162,6 +183,8 @@ function Inner({ C, onClose, sendVoice }: { C: KwamePalette; onClose: () => void
     return () => {
       alive.current = false;
       stopAudio();
+      holdMic(false);
+      resetSession();
       recorder.stop().catch(() => {});
       setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
     };

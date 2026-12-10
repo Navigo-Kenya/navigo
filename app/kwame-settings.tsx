@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
-  Switch, ActivityIndicator, useColorScheme, Animated, Alert, Platform
+  Switch, ActivityIndicator, useColorScheme, Animated, Alert
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -10,6 +10,7 @@ import { useKwameSettingsStore } from '../store/kwameSettingsStore';
 import { AiService } from '../services/ai';
 import { listVoices, type KwameVoiceOption } from '@/services/kwame';
 import { Icon } from "@/components/icons/Icon";
+import { CAN_BARGE_IN } from '@/components/kwame/audio';
 
 const ORANGE = '#FF6F00';
 
@@ -389,7 +390,7 @@ export default function KwameSettingsScreen() {
               thumbColor="#FFFFFF"
             />
           </View>
-          {Platform.OS === 'android' && (
+          {CAN_BARGE_IN && (
             <View style={[s.rowLayout, { borderTopColor: C.divider, borderTopWidth: StyleSheet.hairlineWidth }]}>
               <View style={s.rowLabels}>
                 <Text style={[s.rowTitle, { color: C.text }]}>Talk to interrupt</Text>
