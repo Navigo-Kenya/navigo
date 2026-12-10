@@ -53,7 +53,7 @@ export function Greeting({ C, onAsk }: { C: KwamePalette; onAsk: (text: string) 
     <View style={s.wrap}>
       <Animated.View entering={FadeInDown.duration(260)} style={s.head}>
         <View style={[s.mark, { backgroundColor: C.tint }]}>
-          <Icon name="sparkles" size={22} color={ORANGE} />
+          <Icon name="kwame" size={24} color={ORANGE} />
         </View>
         <Text style={[s.hello, { color: C.text }]} accessibilityRole="header">Habari{first ? `, ${first}` : ""}</Text>
         <Text style={[s.line, { color: C.sub }]}>{line}</Text>

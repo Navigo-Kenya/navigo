@@ -177,7 +177,7 @@ function Inner({ C, onClose, sendVoice }: { C: KwamePalette; onClose: () => void
   return (
     <View style={[s.wrap, { backgroundColor: C.dark ? "#0B0B0C" : "#FFFDFB", paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16 }]}>
       <View style={s.top}>
-        <Text style={[s.brand, { color: C.sub }]}>Kwame</Text>
+        <View style={s.brandRow}><Icon name="kwame" size={16} color={ORANGE} /><Text style={[s.brand, { color: C.sub }]}>Kwame</Text></View>
       </View>
 
       <View style={s.center}>
@@ -249,6 +249,7 @@ const ORB = 150;
 const s = StyleSheet.create({
   wrap: { flex: 1, justifyContent: "space-between" },
   top: { alignItems: "center" },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   brand: { fontSize: 14, fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase" },
   center: { alignItems: "center", gap: 22, paddingHorizontal: 28 },
   orbBox: { width: ORB * 1.8, height: ORB * 1.8, alignItems: "center", justifyContent: "center" },

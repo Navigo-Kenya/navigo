@@ -9,7 +9,7 @@
 // filled), solid (always filled), knock (detail on a shape: white when solid).
 
 /** Glyphs with no Ionicons counterpart: names <Icon/> accepts on top of Ionicons'. */
-export type NavigoOnlyGlyph = "motorbike";
+export type NavigoOnlyGlyph = "motorbike" | "kwame" | "voice-mode";
 
 export type GlyphPart = { k: "line" | "shape" | "solid" | "knock"; d: string; w?: number; o?: number };
 export type Glyph = { parts: GlyphPart[]; filled?: "duotone" | "solid" };
@@ -113,6 +113,20 @@ export const GLYPHS: Record<string, Glyph> = {
   "storefront": {"parts":[{"k":"shape","d":"M5.5 11.4v8.1h13v-8.1"},{"k":"line","d":"M4 9.4 5.6 4.5h12.8L20 9.4a2.67 2.67 0 0 1-5.33 0 2.67 2.67 0 0 1-5.34 0A2.67 2.67 0 0 1 4 9.4Z"},{"k":"line","d":"M10.2 19.5v-4.3h3.6v4.3"}]},
   "leaf": {"parts":[{"k":"shape","d":"M19.6 4.4C10.6 4.4 5 9.4 5 16.4c0 1 .1 1.9.3 2.8 6.6 0 14.3-3.4 14.3-14.8Z"},{"k":"line","d":"M5.3 19.2c2.6-4.2 6-7.4 9.8-9.6"}]},
   "musical-notes": {"parts":[{"k":"line","d":"M9.8 17.2V6.4l9.8-2v10.4"},{"k":"solid","d":"M5.4 17.2a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0Z"},{"k":"solid","d":"M15.2 14.8a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0Z"}]},
+  "kwame": {"filled":"solid","parts":[{"k":"shape","d":"M12 21.2s-6.8-5.9-6.8-11.2a6.8 6.8 0 0 1 13.6 0c0 5.3-6.8 11.2-6.8 11.2Z"},{"k":"knock","d":"M12 7.2c.35 1.55 1.15 2.35 2.7 2.7-1.55.35-2.35 1.15-2.7 2.7-.35-1.55-1.15-2.35-2.7-2.7 1.55-.35 2.35-1.15 2.7-2.7Z"}]},
+  "voice-mode": {"parts":[{"k":"line","d":"M4.6 10.4v3.2M8.3 7.6v8.8M12 4.8v14.4M15.7 8.4v7.2M19.4 10.6v2.8"}]},
+  "thumbs-up": {"parts":[{"k":"shape","d":"M4.4 10.4h3v9.2h-3a.8.8 0 0 1-.8-.8v-7.6a.8.8 0 0 1 .8-.8Z"},{"k":"shape","d":"M7.4 10.6 10.9 4.9c.4-.6 1.2-.8 1.8-.4.7.4.9 1.2.7 1.9l-.8 3.2h5.3c1.2 0 2.1 1.1 1.8 2.3l-1.3 6c-.2 1-1.1 1.7-2.1 1.7H7.4Z"}]},
+  "thumbs-down": {"parts":[{"k":"shape","d":"M4.4 13.6h3V4.4h-3a.8.8 0 0 0-.8.8v7.6a.8.8 0 0 0 .8.8Z"},{"k":"shape","d":"M7.4 13.4l3.5 5.7c.4.6 1.2.8 1.8.4.7-.4.9-1.2.7-1.9l-.8-3.2h5.3c1.2 0 2.1-1.1 1.8-2.3l-1.3-6c-.2-1-1.1-1.7-2.1-1.7H7.4Z"}]},
+  "volume-high": {"parts":[{"k":"shape","d":"M4.4 9.4h3.2L12 5.6v12.8l-4.4-3.8H4.4a.8.8 0 0 1-.8-.8v-3.6a.8.8 0 0 1 .8-.8Z"},{"k":"line","d":"M15.4 9.2a4 4 0 0 1 0 5.6M17.9 6.7a7.6 7.6 0 0 1 0 10.6"}]},
+  "volume-medium": {"parts":[{"k":"shape","d":"M4.4 9.4h3.2L12 5.6v12.8l-4.4-3.8H4.4a.8.8 0 0 1-.8-.8v-3.6a.8.8 0 0 1 .8-.8Z"},{"k":"line","d":"M15.4 9.2a4 4 0 0 1 0 5.6"}]},
+  "volume-mute": {"parts":[{"k":"shape","d":"M4.4 9.4h3.2L12 5.6v12.8l-4.4-3.8H4.4a.8.8 0 0 1-.8-.8v-3.6a.8.8 0 0 1 .8-.8Z"},{"k":"line","d":"M15.6 9.6l4.8 4.8M20.4 9.6l-4.8 4.8"}]},
+  "mic-off": {"parts":[{"k":"shape","d":"M9.2 6.4a2.8 2.8 0 0 1 5.6 0v5.2a2.8 2.8 0 0 1-5.6 0Z"},{"k":"line","d":"M6.4 11.6a5.6 5.6 0 0 0 11.2 0M12 17.2v3.2M4.6 4.6l14.8 14.8"}]},
+  "stop-circle": {"filled":"solid","parts":[{"k":"shape","d":"M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0Z"},{"k":"knock","d":"M9.6 9.6h4.8v4.8H9.6Z"}]},
+  "pause": {"filled":"solid","parts":[{"k":"shape","d":"M7.4 5h2.2a.6.6 0 0 1 .6.6v12.8a.6.6 0 0 1-.6.6H7.4a.6.6 0 0 1-.6-.6V5.6a.6.6 0 0 1 .6-.6Z"},{"k":"shape","d":"M14.4 5h2.2a.6.6 0 0 1 .6.6v12.8a.6.6 0 0 1-.6.6h-2.2a.6.6 0 0 1-.6-.6V5.6a.6.6 0 0 1 .6-.6Z"}]},
+  "send": {"filled":"solid","parts":[{"k":"shape","d":"M4.2 4.6 20 12 4.2 19.4 6.6 12Z"},{"k":"knock","d":"M6.6 12h6.2"}]},
+  "pin": {"parts":[{"k":"shape","d":"M9 3.8h6l-.8 5.6 3 3.4H6.8l3-3.4Z"},{"k":"line","d":"M12 12.8v7.4"}]},
+  "menu": {"parts":[{"k":"line","d":"M4.4 7h15.2M4.4 12h15.2M4.4 17h9.6"}]},
+  "chatbubble-ellipses": {"parts":[{"k":"shape","d":"M5.6 4.6h12.8a1.8 1.8 0 0 1 1.8 1.8v8.6a1.8 1.8 0 0 1-1.8 1.8H11l-4.4 3.4v-3.4h-1a1.8 1.8 0 0 1-1.8-1.8V6.4a1.8 1.8 0 0 1 1.8-1.8Z"},{"k":"solid","d":"M7.2 10.7a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0Z"},{"k":"solid","d":"M10.8 10.7a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0Z"},{"k":"solid","d":"M14.4 10.7a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0Z"}]},
 };
 
 const ALIASES: Record<string, string> = {

@@ -230,7 +230,7 @@ export function Composer({ C, value, onChangeText, streaming, editing, onCancelE
           <View style={s.right}>
             {!recording && (
               <Pressable onPress={() => { Haptics.selectionAsync(); onVoiceMode(); }} style={[s.round, { backgroundColor: C.card }]} accessibilityRole="button" accessibilityLabel="Voice mode: talk to Kwame hands-free">
-                <Icon name="pulse" size={19} color={C.text} />
+                <Icon name="voice-mode" size={19} color={C.text} />
               </Pressable>
             )}
             <Animated.View {...pan.panHandlers} style={[s.round, { backgroundColor: recording ? ORANGE : C.card }, micStyle]} accessible accessibilityRole="button" accessibilityLabel="Hold to record a voice message">
