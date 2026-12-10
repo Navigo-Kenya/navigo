@@ -1,9 +1,11 @@
 // components/kwame/audio.ts
 //
-// Kwame's one audio player: a voice message played back, an answer read
-// aloud, Kwame speaking in voice mode. One thing plays at a time; whoever
-// starts playing stops the one before. The screen reads `useKwameAudio` to
-// show which bubble is playing and how far along it is.
+// Kwame's one audio player: a voice message played back (from this phone or
+// the server), Kwame's spoken answer, an answer read aloud, Kwame speaking in
+// voice mode (sentence by sentence, as the answer streams: `speech`). One
+// thing plays at a time; whoever starts playing stops the one before. The
+// screen reads `useKwameAudio` to show which bubble is playing and how far
+// along it is.
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from "expo-audio";
 import { File, Paths } from "expo-file-system";
 import { create } from "zustand";
@@ -41,7 +43,9 @@ export function audioFile(base64: string, mime: string): string {
 }
 
 export async function play(id: string, uri: string, opts: { rate?: number; onEnd?: () => void } = {}) {
-  stop();
+  // Anything but voice mode's next piece ends voice mode's speech.
+  if (id === "voice") halt();
+  else stop();
   await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
   if (!player) player = createAudioPlayer(null, { updateInterval: 200 });
   player.replace({ uri });
@@ -58,7 +62,15 @@ export async function play(id: string, uri: string, opts: { rate?: number; onEnd
   player.play();
 }
 
+/** Stops what's playing, and voice mode's waiting pieces. */
 export function stop() {
+  speechQueue = [];
+  speechDone = null;
+  speechBusy = false;
+  halt();
+}
+
+function halt() {
   if (player && useKwameAudio.getState().playingId) {
     try { player.pause(); } catch {}
   }
@@ -71,14 +83,20 @@ export function setRate(rate: 1 | 1.5 | 2) {
   try { player?.setPlaybackRate(rate, "high"); } catch {}
 }
 
-/** Reads an answer aloud in Kwame's voice (POST /kwame/speak). A second tap stops it. */
-export async function readAloud(id: string, text: string, voice?: VoiceSettings) {
+/**
+ * Reads an answer aloud in Kwame's voice. An answer that already has its
+ * voice (the rider spoke) plays that; otherwise POST /kwame/speak. A second
+ * tap stops it.
+ */
+export async function readAloud(id: string, text: string, voice?: VoiceSettings, url?: string) {
   const st = useKwameAudio.getState();
   if (st.playingId === id || st.loadingId === id) return stop();
   stop();
+  if (url) return play(id, url, { rate: 1 });
   useKwameAudio.setState({ loadingId: id });
   try {
-    const clean = text.replace(/\*\*|__|`|#+\s/g, "").slice(0, 4500);
+    // /kwame/speak takes 1000 characters.
+    const clean = text.replace(/\*\*|__|`|#+\s/g, "").slice(0, 1000);
     const { audio } = await AiService.speak(clean, voice);
     if (useKwameAudio.getState().loadingId !== id) return;
     await play(id, audioFile(audio, "audio/mpeg"), { rate: 1 });
@@ -86,3 +104,50 @@ export async function readAloud(id: string, text: string, voice?: VoiceSettings)
     if (useKwameAudio.getState().loadingId === id) useKwameAudio.setState({ loadingId: null });
   }
 }
+
+// ── Voice mode: Kwame speaking as the answer streams ─────────────────────────
+
+let speechQueue: string[] = [];
+let speechDone: (() => void) | null = null;
+let speechEnded = false;
+/** A piece is playing or about to (play() is async: playingId comes a moment later). */
+let speechBusy = false;
+
+function nextSpeech() {
+  const uri = speechQueue.shift();
+  if (uri) {
+    speechBusy = true;
+    play("voice", uri, { rate: 1, onEnd: nextSpeech });
+    return;
+  }
+  speechBusy = false;
+  if (speechEnded) {
+    const cb = speechDone;
+    speechDone = null;
+    cb?.();
+  }
+}
+
+/** Kwame's voice in voice mode: pieces in the order they come, then `end`. */
+export const speech = {
+  /** A new answer: forget what was waiting. */
+  begin() {
+    stop();
+    speechEnded = false;
+  },
+  push(base64: string, mime: string) {
+    speechQueue.push(audioFile(base64, mime));
+    if (!speechBusy) nextSpeech();
+  },
+  /** The answer has all come; `done` runs when the last piece has played (now, if nothing is). */
+  end(done: () => void) {
+    speechEnded = true;
+    speechDone = done;
+    if (!speechBusy) nextSpeech();
+  },
+  /** Barge-in, or the rider tapped: silence now. */
+  cancel() {
+    speechEnded = false;
+    stop();
+  },
+};

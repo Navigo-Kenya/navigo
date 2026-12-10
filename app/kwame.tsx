@@ -4,8 +4,9 @@
 // Answers stream in; routes, places and stops come with their own map in
 // the chat (live for the latest answer and the one you tap, a still picture
 // for older ones), a place opens in its sheet without leaving, and a map
-// opens full screen. Conversations live on the server (signed out: this
-// phone's), in the drawer.
+// opens full screen. Photos (camera or gallery, up to 4) and voice messages
+// go with a message, and Kwame answers a voice message with his voice.
+// Conversations live on the server (signed out: this phone's), in the drawer.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -26,6 +27,7 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
+import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import { Icon, type IconName } from "@/components/icons/Icon";
 import { ActionSheet, type SheetAction } from "@/components/ui/ActionSheet";
@@ -35,13 +37,14 @@ import { Composer, type VoiceNote } from "@/components/kwame/Composer";
 import { Greeting } from "@/components/kwame/Greeting";
 import { KwameDrawer } from "@/components/kwame/KwameDrawer";
 import { KwameMapModal } from "@/components/kwame/KwameMapModal";
+import { KwamePhotoViewer } from "@/components/kwame/KwamePhotoViewer";
 import { KwamePlaceSheet } from "@/components/kwame/KwamePlaceSheet";
 import { MessageRow, type RowHandlers } from "@/components/kwame/MessageRow";
 import { VoiceMode } from "@/components/kwame/VoiceMode";
 import { play, readAloud, stop as stopAudio, useKwameAudio } from "@/components/kwame/audio";
 import { kwamePalette, ORANGE, RED } from "@/components/kwame/theme";
 import { getUpcomingCalendarEvents } from "@/services/calendarContext";
-import type { FeedbackReason, KwameCard, KwameMessage, KwamePlace } from "@/services/kwame";
+import type { FeedbackReason, KwameAudioChunk, KwameCard, KwameImage, KwameMessage, KwamePlace } from "@/services/kwame";
 import { useKwameSettingsStore } from "@/store/kwameSettingsStore";
 import { useKwameStore, type KwameExtras } from "@/store/kwameStore";
 import { useNavStateStore } from "@/store/navStateStore";
@@ -60,8 +63,14 @@ interface Menu { title?: string; subtitle?: string; actions: SheetAction[] }
 
 const voiceSettingsOf = () => {
   const s = useKwameSettingsStore.getState().settings;
-  return { voice_name: s.voiceName, speaking_rate: s.speakingRate, pitch: s.pitch, language_code: s.languageCode, response_style: s.responseStyle };
+  return { voice: s.voice ?? undefined, voice_name: s.voiceName, speaking_rate: s.speakingRate, pitch: s.pitch, language_code: s.languageCode, response_style: s.responseStyle };
 };
+
+const MAX_PHOTOS = 4;
+/** The server takes 8 MB of base64 a photo; a phone photo at 0.7 is ~2–4 MB. */
+const MAX_PHOTO_B64 = 7_900_000;
+
+interface Photo { base64: string; uri: string; width?: number; height?: number }
 
 export default function KwameScreen() {
   const dark = useColorScheme() === "dark";
@@ -90,6 +99,8 @@ export default function KwameScreen() {
   const [showDown, setShowDown] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<Photo[]>([]);
+  const [viewer, setViewer] = useState<{ images: KwameImage[]; index: number } | null>(null);
 
   const list = useRef<FlatList<KwameMessage>>(null);
   const here = useRef<{ lat: number; lng: number } | null>(null);
@@ -98,7 +109,7 @@ export default function KwameScreen() {
 
   // ── Setup ──────────────────────────────────────────────────────────────────
   useEffect(() => {
-    useKwameSettingsStore.getState().load();
+    useKwameSettingsStore.getState().load().then(() => useKwameSettingsStore.getState().syncFromAccount());
     useKwameStore.getState().hydrate().then(() => useKwameStore.getState().refreshList());
     (async () => {
       try {
@@ -158,26 +169,59 @@ export default function KwameScreen() {
 
   const send = () => {
     const t = text.trim();
-    if (!t) return;
     if (editing) {
+      if (!t) return;
       useKwameStore.getState().edit(editing, t, extras());
       setEditing(null);
       toBottom();
+    } else if (photos.length) {
+      stopAudio();
+      setActiveCard(null);
+      useKwameStore.getState().send({ text: t, images: photos }, extras());
+      setPhotos([]);
+      toBottom();
     } else {
+      if (!t) return;
       ask(t);
     }
     setText("");
   };
 
+  /** A voice message: Kwame answers with his voice, which plays by itself if the rider chose so. */
   const sendNote = (note: VoiceNote) => {
     stopAudio();
-    useKwameStore.getState().send({ audio: note }, extras());
+    useKwameStore.getState().send({ audio: note }, {
+      ...extras(),
+      onVoice: (id, url) => {
+        if (useKwameSettingsStore.getState().settings.autoplayVoice && !useKwameAudio.getState().playingId) play(id, url, { rate: 1 });
+      },
+    });
     toBottom();
   };
 
-  const sendVoice = useCallback(async (audio: VoiceNote, onAudio: (a: { mime: string; base64: string }) => void) => {
-    await useKwameStore.getState().send({ audio }, { ...extras(), speak: true, onAudio });
+  const sendVoice = useCallback(async (audio: VoiceNote, onAudio: (a: KwameAudioChunk) => void) => {
+    await useKwameStore.getState().send({ audio }, { ...extras(), speak: true, audio_stream: true, onAudio });
   }, [extras]);
+
+  /** Photos from the camera or the gallery: JPEG, ready to send. */
+  const pickPhotos = async (from: "camera" | "library") => {
+    const room = MAX_PHOTOS - photos.length;
+    if (room <= 0) return flash(`Up to ${MAX_PHOTOS} photos a message`);
+    try {
+      const perm = from === "camera" ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) return flash(from === "camera" ? "The camera is off for Navigo" : "Photos are off for Navigo");
+      const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], base64: true, quality: 0.7, exif: false };
+      const res = from === "camera"
+        ? await ImagePicker.launchCameraAsync(opts)
+        : await ImagePicker.launchImageLibraryAsync({ ...opts, allowsMultipleSelection: room > 1, selectionLimit: room });
+      if (res.canceled) return;
+      const ok = res.assets.filter((a) => a.base64 && a.base64.length <= MAX_PHOTO_B64);
+      if (ok.length < res.assets.length) flash("A photo was too big to send");
+      setPhotos((p) => [...p, ...ok.map((a) => ({ base64: a.base64 as string, uri: a.uri, width: a.width, height: a.height }))].slice(0, MAX_PHOTOS));
+    } catch {
+      flash("Couldn't add the photo");
+    }
+  };
 
   // ── Live maps: the latest answer's map, and the one tapped ──────────────────
   const latestMapCard = useMemo(() => {
@@ -216,7 +260,7 @@ export default function KwameScreen() {
       await Clipboard.setStringAsync(m.text);
       latest.current.flash("Copied");
     },
-    onReadAloud: (m) => readAloud(m.id, m.text, voiceSettingsOf()),
+    onReadAloud: (m) => readAloud(m.id, m.text, voiceSettingsOf(), m.voice?.url),
     onFeedback: (m, value) => {
       if (value !== -1) {
         useKwameStore.getState().feedback(m.id, value);
@@ -245,25 +289,30 @@ export default function KwameScreen() {
     },
     onUserMenu: (m) => {
       const actions: SheetAction[] = [];
-      if (!m.voice && !m.id.startsWith("local-") && !useKwameStore.getState().streaming) {
+      if (!m.voice && !m.images?.length && !m.id.startsWith("local-") && !useKwameStore.getState().streaming) {
         actions.push({ label: "Edit", icon: "create-outline", hint: "Kwame answers again from here", run: () => { setEditing(m.id); setText(m.text); } });
       }
       if (m.text) actions.push({ label: "Copy", icon: "copy-outline", run: async () => { await Clipboard.setStringAsync(m.text); latest.current.flash("Copied"); } });
       if (actions.length) setMenu({ actions });
     },
     onPlayVoice: (m) => {
-      if (!m.voice?.uri) return;
+      const uri = m.voice?.uri ?? m.voice?.url;
+      if (!uri) return;
       if (useKwameAudio.getState().playingId === m.id) stopAudio();
-      else play(m.id, m.voice.uri);
+      else play(m.id, uri);
     },
+    onOpenPhoto: (images, index) => setViewer({ images, index }),
     onVariant: (i) => useKwameStore.getState().showVariant(i),
   }), [cardActions, extras]);
 
-  // ── "+": your location, a saved place ──────────────────────────────────────
+  // ── "+": a photo, your location, a saved place ──────────────────────────────
   const openPlus = () => {
     setMenu({
       title: "Add to your message",
       actions: [
+        // After the sheet has gone: the picker is a screen of its own.
+        { label: "Camera", icon: "camera-outline", hint: "A stage, a route board, a fare board", run: () => setTimeout(() => pickPhotos("camera"), 350) },
+        { label: "Photos", icon: "images-outline", hint: `Up to ${MAX_PHOTOS}: a screenshot, a place, a sign`, run: () => setTimeout(() => pickPhotos("library"), 350) },
         {
           label: "Share my location", icon: "locate", hint: "Kwame plans from exactly where you are",
           run: async () => {
@@ -434,6 +483,8 @@ export default function KwameScreen() {
           C={C}
           value={text}
           onChangeText={setText}
+          photos={editing ? [] : photos}
+          onRemovePhoto={(i) => setPhotos((p) => p.filter((_, j) => j !== i))}
           streaming={!!streaming}
           editing={!!editing}
           onCancelEdit={() => { setEditing(null); setText(""); }}
@@ -450,6 +501,7 @@ export default function KwameScreen() {
       <KwamePlaceSheet place={place} C={C} onClose={() => setPlace(null)} onAsk={ask} />
       <KwameMapModal card={mapCard} C={C} onClose={() => setMapCard(null)} onAsk={ask} />
       <VoiceMode visible={voice} C={C} onClose={() => setVoice(false)} sendVoice={sendVoice} />
+      <KwamePhotoViewer photos={viewer} onClose={() => setViewer(null)} />
       <ActionSheet visible={!!menu} title={menu?.title} subtitle={menu?.subtitle} actions={menu?.actions ?? []} onClose={() => setMenu(null)} />
     </View>
   );

@@ -4,11 +4,13 @@
 // listening (it breathes with your voice), thinking (what he's doing:
 // "Checking routes…"), speaking. It listens, hears you stop (silence after
 // speech, measured against the room's own noise), sends what you said, and
-// speaks the answer; then listens again if "Keep listening" is on. Tap the
-// orb to interrupt him, or to talk now. Mute, Chat (back to the chat, the
-// conversation stays) and End.
+// Kwame speaks the answer sentence by sentence as it's written (a short
+// "one sec" while he looks something up); then it listens again if "Keep
+// listening" is on. Talk over him to interrupt (Android, which cancels his
+// echo; the level is learned from his own voice as he starts), or tap the
+// orb. Mute, Chat (back to the chat, the conversation stays) and End.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Modal, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
@@ -17,10 +19,24 @@ import { File } from "expo-file-system";
 import { Icon } from "@/components/icons/Icon";
 import { useKwameSettingsStore } from "@/store/kwameSettingsStore";
 import { useKwameStore } from "@/store/kwameStore";
-import { audioFile, play, stop as stopAudio, useKwameAudio } from "./audio";
+import type { KwameAudioChunk } from "@/services/kwame";
+import { speech, stop as stopAudio } from "./audio";
 import { ORANGE, type KwamePalette } from "./theme";
 
-const RECORDING = { ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true, sampleRate: 16000, numberOfChannels: 1, bitRate: 32000 };
+// Android's voice-communication source cancels the phone's own speaker (Kwame's echo).
+const RECORDING = {
+  ...RecordingPresets.HIGH_QUALITY,
+  isMeteringEnabled: true, sampleRate: 16000, numberOfChannels: 1, bitRate: 32000,
+  android: { ...RecordingPresets.HIGH_QUALITY.android, audioSource: "voice_communication" as const },
+};
+/**
+ * Talking over Kwame. iOS isn't offered it: recording while playing there
+ * moves his voice to the earpiece and nothing cancels his echo.
+ */
+const CAN_BARGE_IN = Platform.OS === "android";
+const ECHO_LEARN_MS = 700;
+const BARGE_DB = 12;
+const BARGE_SAMPLES = 3;
 const CALIBRATE_MS = 450;
 const NO_SPEECH_MS = 9000;
 const MAX_TURN_MS = 45_000;
@@ -31,8 +47,8 @@ export function VoiceMode({ visible, C, onClose, sendVoice }: {
   visible: boolean;
   C: KwamePalette;
   onClose: () => void;
-  /** Sends a recording; `onAudio` gets Kwame's spoken answer. */
-  sendVoice: (audio: { base64: string; mime: string; uri: string; seconds: number }, onAudio: (a: { mime: string; base64: string }) => void) => Promise<void>;
+  /** Sends a recording; `onAudio` gets Kwame's answer, spoken, piece by piece. */
+  sendVoice: (audio: { base64: string; mime: string; uri: string; seconds: number }, onAudio: (a: KwameAudioChunk) => void) => Promise<void>;
 }) {
   return (
     <Modal visible={visible} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
@@ -47,7 +63,6 @@ function Inner({ C, onClose, sendVoice }: { C: KwamePalette; onClose: () => void
   const tool = useKwameStore((st) => st.streaming?.tool ?? null);
   const streaming = useKwameStore((st) => !!st.streaming);
   const lastAnswer = useKwameStore((st) => [...st.messages].reverse().find((m) => m.role === "assistant")?.text ?? "");
-  const speaking = useKwameAudio((st) => st.playingId === "voice");
   const recorder = useAudioRecorder(RECORDING);
   const rec = useAudioRecorderState(recorder, 80);
   const [phase, setPhase] = useState<Phase>("idle");
@@ -55,10 +70,19 @@ function Inner({ C, onClose, sendVoice }: { C: KwamePalette; onClose: () => void
   const [note, setNote] = useState<string | null>(null);
   const alive = useRef(true);
   const vad = useRef({ started: 0, floor: -50, samples: [] as number[], heard: false, lastVoice: 0 });
+  /** While Kwame speaks: the mic listening for the rider talking over him. */
+  const barge = useRef({ on: false, started: 0, echo: [] as number[], loud: 0 });
   const level = useSharedValue(0);
+
+  const stopBargeIn = useCallback(async () => {
+    if (!barge.current.on) return;
+    barge.current.on = false;
+    try { await recorder.stop(); } catch {}
+  }, [recorder]);
 
   const listen = useCallback(async () => {
     if (!alive.current) return;
+    await stopBargeIn();
     try {
       const perm = await requestRecordingPermissionsAsync();
       if (!perm.granted) { setNote("Allow the microphone in Settings to talk to Kwame."); setPhase("idle"); return; }
@@ -73,7 +97,24 @@ function Inner({ C, onClose, sendVoice }: { C: KwamePalette; onClose: () => void
     } catch {
       setPhase("idle");
     }
+  }, [recorder, stopBargeIn]);
+
+  /** Kwame has started speaking: listen for the rider talking over him. */
+  const startBargeIn = useCallback(async () => {
+    if (!CAN_BARGE_IN || !useKwameSettingsStore.getState().settings.bargeIn || mutedRef.current || barge.current.on) return;
+    try {
+      await recorder.prepareToRecordAsync();
+      recorder.record();
+      barge.current = { on: true, started: Date.now(), echo: [], loud: 0 };
+    } catch {}
   }, [recorder]);
+
+  const afterSpeaking = useCallback(async () => {
+    if (!alive.current) return;
+    await stopBargeIn();
+    setPhase("idle");
+    if (useKwameSettingsStore.getState().settings.autoListen && !mutedRef.current) setTimeout(listen, 350);
+  }, [listen, stopBargeIn]);
 
   const finishTurn = useCallback(async (send: boolean) => {
     setPhase(send ? "thinking" : "idle");
@@ -85,20 +126,22 @@ function Inner({ C, onClose, sendVoice }: { C: KwamePalette; onClose: () => void
     try {
       const base64 = await new File(uri).base64();
       let spoke = false;
+      const turn = ++turnRef.current;
+      speech.begin();
       await sendVoice({ base64, mime: "audio/mp4", uri, seconds: Math.round((Date.now() - startedAt) / 1000) }, (a) => {
-        if (!alive.current) return;
-        spoke = true;
-        setPhase("speaking");
-        play("voice", audioFile(a.base64, a.mime), {
-          rate: 1,
-          onEnd: () => {
-            if (!alive.current) return;
-            setPhase("idle");
-            if (useKwameSettingsStore.getState().settings.autoListen && !mutedRef.current) setTimeout(listen, 350);
-          },
-        });
+        // A turn the rider talked over is over.
+        if (!alive.current || turn !== turnRef.current) return;
+        if (!spoke) {
+          spoke = true;
+          setPhase("speaking");
+          startBargeIn();
+        }
+        speech.push(a.base64, a.mime);
       });
-      if (!spoke && alive.current) {
+      if (!alive.current || turn !== turnRef.current) return;
+      if (spoke) {
+        speech.end(afterSpeaking);
+      } else {
         setPhase("idle");
         const failure = useKwameStore.getState().failure;
         if (failure) setNote(failure.message);
@@ -106,10 +149,11 @@ function Inner({ C, onClose, sendVoice }: { C: KwamePalette; onClose: () => void
     } catch {
       if (alive.current) setPhase("idle");
     }
-  }, [recorder, sendVoice, listen]);
+  }, [recorder, sendVoice, startBargeIn, afterSpeaking]);
 
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
+  const turnRef = useRef(0);
 
   // Start listening as it opens; stop everything as it closes.
   useEffect(() => {
@@ -123,6 +167,24 @@ function Inner({ C, onClose, sendVoice }: { C: KwamePalette; onClose: () => void
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Talking over Kwame: louder than his own echo (learned as he starts) for a moment.
+  useEffect(() => {
+    const b = barge.current;
+    if (phase !== "speaking" || !b.on) return;
+    const db = rec.metering ?? -60;
+    if (Date.now() - b.started < ECHO_LEARN_MS) {
+      b.echo.push(db);
+      return;
+    }
+    const echo = b.echo.length ? Math.max(...b.echo) : -45;
+    b.loud = db > Math.max(echo + BARGE_DB, settings.silenceThresholdDb) ? b.loud + 1 : 0;
+    if (b.loud >= BARGE_SAMPLES) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      interrupt();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rec.metering, rec.durationMillis, phase]);
 
   // Hearing you stop: silence after speech, measured against the room.
   useEffect(() => {
@@ -148,13 +210,17 @@ function Inner({ C, onClose, sendVoice }: { C: KwamePalette; onClose: () => void
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rec.metering, rec.durationMillis, phase]);
 
-  useEffect(() => {
-    if (phase === "speaking" && !speaking && !streaming) setPhase("idle");
-  }, [phase, speaking, streaming]);
+  /** Kwame stops (what he'd written stays in the chat) and listens. */
+  const interrupt = () => {
+    turnRef.current++;
+    speech.cancel();
+    if (useKwameStore.getState().streaming) useKwameStore.getState().stop();
+    listen();
+  };
 
   const onOrb = () => {
     Haptics.selectionAsync();
-    if (phase === "speaking") { stopAudio(); listen(); }
+    if (phase === "speaking") interrupt();
     else if (phase === "listening") finishTurn(vad.current.heard);
     else if (phase === "idle" && !muted) listen();
   };
@@ -163,6 +229,7 @@ function Inner({ C, onClose, sendVoice }: { C: KwamePalette; onClose: () => void
     Haptics.selectionAsync();
     setMuted((m) => {
       if (!m && phase === "listening") finishTurn(false);
+      if (!m) stopBargeIn();
       if (m && phase === "idle") setTimeout(listen, 100);
       return !m;
     });
@@ -172,7 +239,8 @@ function Inner({ C, onClose, sendVoice }: { C: KwamePalette; onClose: () => void
     muted ? "Muted" :
     phase === "listening" ? (vad.current.heard ? "Listening…" : "Go ahead, I'm listening") :
     phase === "thinking" ? tool ?? "Thinking…" :
-    phase === "speaking" ? "Tap to interrupt" : "Tap the orb to talk";
+    phase === "speaking" ? (streaming && tool ? tool : CAN_BARGE_IN && settings.bargeIn && !muted ? "Talk or tap to interrupt" : "Tap to interrupt") :
+    "Tap the orb to talk";
 
   return (
     <View style={[s.wrap, { backgroundColor: C.dark ? "#0B0B0C" : "#FFFDFB", paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16 }]}>

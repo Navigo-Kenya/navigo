@@ -1,13 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView,
-  Switch, ActivityIndicator, useColorScheme, Animated, Alert
+  Switch, ActivityIndicator, useColorScheme, Animated, Alert, Platform
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useAudioPlayer, AudioModule } from 'expo-audio';
 import { useKwameSettingsStore } from '../store/kwameSettingsStore';
 import { AiService } from '../services/ai';
+import { listVoices, type KwameVoiceOption } from '@/services/kwame';
 import { Icon } from "@/components/icons/Icon";
 
 const ORANGE = '#FF6F00';
@@ -29,12 +30,15 @@ type C = ReturnType<typeof makeC>;
 
 // ─── Data ────────────────────────────────────────────────────────────────────────
 
-const VOICES = [
-  { id: 'en-US-Neural2-D', name: 'Marcus', gender: 'M', trait: 'Warm'   },
-  { id: 'en-US-Neural2-J', name: 'Devon',  gender: 'M', trait: 'Deep'   },
-  { id: 'en-US-Neural2-F', name: 'Amara',  gender: 'F', trait: 'Warm'   },
-  { id: 'en-US-Neural2-H', name: 'Zara',   gender: 'F', trait: 'Bright' },
-] as const;
+// Kwame's voices come from the server (GET /kwame/voices): ElevenLabs ones
+// first, with Google's always there. Offline, Google's four.
+const OFFLINE_VOICES: KwameVoiceOption[] = [
+  { id: 'marcus', name: 'Marcus', gender: 'male',   accent: 'American', trait: 'Warm',   premium: false, preview_url: '' },
+  { id: 'devon',  name: 'Devon',  gender: 'male',   accent: 'American', trait: 'Deep',   premium: false, preview_url: '' },
+  { id: 'amara',  name: 'Amara',  gender: 'female', accent: 'American', trait: 'Warm',   premium: false, preview_url: '' },
+  { id: 'zara',   name: 'Zara',   gender: 'female', accent: 'American', trait: 'Bright', premium: false, preview_url: '' },
+];
+const GOOGLE_NAMES: Record<string, string> = { marcus: 'en-US-Neural2-D', devon: 'en-US-Neural2-J', amara: 'en-US-Neural2-F', zara: 'en-US-Neural2-H' };
 
 const LANGUAGES = [
   { code: 'en-US', flag: '🇺🇸', name: 'English', region: 'American accent' },
@@ -135,7 +139,16 @@ export default function KwameSettingsScreen() {
   const [previewUri, setPreviewUri]             = useState<string | null>(null);
 
   const previewPlayer = useAudioPlayer(previewUri);
-  useEffect(() => { load(); }, []);
+  const [voices, setVoices] = useState<KwameVoiceOption[] | null>(null);
+  const [defaultVoice, setDefaultVoice] = useState('kwame');
+  useEffect(() => {
+    load().then(() => useKwameSettingsStore.getState().syncFromAccount());
+    listVoices()
+      .then((r) => { setVoices(r.voices.length ? r.voices : OFFLINE_VOICES); setDefaultVoice(r.default); })
+      .catch(() => { setVoices(OFFLINE_VOICES); setDefaultVoice('marcus'); });
+  }, []);
+  const voiceList = voices ?? [];
+  const selectedVoice = voiceList.some((v) => v.id === settings.voice) ? settings.voice : defaultVoice;
 
   useEffect(() => {
     if (previewUri && previewPlayer) {
@@ -167,37 +180,39 @@ export default function KwameSettingsScreen() {
 
     try {
       await AudioModule.setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
-      const audio = await fetchAudioContent();
+      const uri = await fetchAudioContent();
       setPlayingId(id);
-      setPreviewUri(`data:audio/mp3;base64,${audio}`);
+      setPreviewUri(uri);
     } catch {
       setLoadingPreviewId(null);
       Alert.alert("Preview Failed", "Could not load the voice preview. Check your connection.");
     }
   };
 
-  const handleVoicePreview = (voiceId: string) => {
-    togglePreview(voiceId, async () => {
-      // Dynamically fetch the text matching the user's currently selected language 
-      const text = LANG_PREVIEWS[settings.languageCode] || LANG_PREVIEWS['en-US'];
-      
-      const { audio } = await AiService.speak(text, { 
-        voice_name: voiceId, 
-        speaking_rate: settings.speakingRate, 
-        pitch: settings.pitch, 
-        language_code: settings.languageCode // Respects the active language instead of forcing en-US
+  /** The server's preview (made once per voice, then kept), in English or Swahili. */
+  const handleVoicePreview = (v: KwameVoiceOption) => {
+    togglePreview(v.id, async () => {
+      if (v.preview_url) return `${v.preview_url}${settings.languageCode.startsWith('sw') ? '?lang=sw' : ''}`;
+      const { audio } = await AiService.speak(LANG_PREVIEWS[settings.languageCode] || LANG_PREVIEWS['en-US'], {
+        voice: v.id, speaking_rate: settings.speakingRate, pitch: settings.pitch, language_code: settings.languageCode,
       });
-      return audio;
+      return `data:audio/mp3;base64,${audio}`;
     });
+  };
+
+  const chooseVoice = (id: string) => {
+    set('voice', id);
+    // Old builds of the chat still read the Google name.
+    if (GOOGLE_NAMES[id]) set('voiceName', GOOGLE_NAMES[id]);
   };
 
   const handleLangPreview = (langCode: string) => {
     togglePreview(langCode, async () => {
       const { audio } = await AiService.speak(
         LANG_PREVIEWS[langCode],
-        { voice_name: settings.voiceName, speaking_rate: settings.speakingRate, pitch: settings.pitch, language_code: langCode }
+        { voice: settings.voice ?? undefined, voice_name: settings.voiceName, speaking_rate: settings.speakingRate, pitch: settings.pitch, language_code: langCode }
       );
-      return audio;
+      return `data:audio/mp3;base64,${audio}`;
     });
   };
 
@@ -223,36 +238,47 @@ export default function KwameSettingsScreen() {
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
 
         {/* ── Voice persona ──────────────────────────────────────────────── */}
-        <SectionLabel label="VOICE PERSONA" C={C} />
+        <SectionLabel label="KWAME'S VOICE" C={C} />
         <View style={[s.card, { backgroundColor: C.card }]}>
-          {VOICES.map((v, i) => {
-            const isSelected = settings.voiceName === v.id;
+          {!voices && <ActivityIndicator color={ORANGE} style={{ paddingVertical: 18 }} />}
+          {voiceList.map((v, i) => {
+            const isSelected = selectedVoice === v.id;
             return (
               <TouchableOpacity
                 key={v.id} activeOpacity={0.7}
-                onPress={() => set('voiceName', v.id)}
-                style={[s.rowLayout, !isSelected && isSelected && { backgroundColor: C.activeBg }, i !== VOICES.length - 1 && { borderBottomColor: C.divider, borderBottomWidth: StyleSheet.hairlineWidth }]}
+                onPress={() => chooseVoice(v.id)}
+                style={[s.rowLayout, i !== voiceList.length - 1 && { borderBottomColor: C.divider, borderBottomWidth: StyleSheet.hairlineWidth }]}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: isSelected }}
               >
                 <View style={[s.initCircle, { backgroundColor: isSelected ? ORANGE : C.raised }]}>
                   <Text style={[s.initLetter, { color: isSelected ? '#FFF' : C.sub }]}>{v.name[0]}</Text>
                 </View>
                 <View style={s.rowLabels}>
-                  <Text style={[s.rowTitle, { color: isSelected ? ORANGE : C.text }]}>{v.name}</Text>
-                  <Text style={[s.rowSubtitle, { color: C.sub }]}>{v.gender === 'M' ? 'Male' : 'Female'} · {v.trait}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text style={[s.rowTitle, { color: isSelected ? ORANGE : C.text }]}>{v.name}</Text>
+                    {v.id === defaultVoice && <Text style={[s.badge, { color: ORANGE, backgroundColor: C.activeBg }]}>{"Kwame's own"}</Text>}
+                  </View>
+                  <Text style={[s.rowSubtitle, { color: C.sub }]}>
+                    {[v.gender === 'female' ? 'Female' : 'Male', v.accent ? `${v.accent} accent` : null, v.trait].filter(Boolean).join(' · ')}
+                  </Text>
                 </View>
-                
-                <PreviewActionBtn 
-                  isPreviewing={loadingPreviewId === v.id} 
-                  isPlaying={playingId === v.id} 
-                  onToggle={() => handleVoicePreview(v.id)} 
-                  C={C} 
+
+                <PreviewActionBtn
+                  isPreviewing={loadingPreviewId === v.id}
+                  isPlaying={playingId === v.id}
+                  onToggle={() => handleVoicePreview(v)}
+                  C={C}
                 />
-                
+
                 {isSelected && <Icon name="checkmark" size={20} color={ORANGE} style={s.trailingCheck} />}
               </TouchableOpacity>
             )
           })}
         </View>
+        <Text style={[s.footnote, { color: C.sub }]}>
+          {"Saved on your account, so Kwame sounds the same on any phone. In Swahili, Kwame speaks with Google's Kenyan voice."}
+        </Text>
 
         {/* ── Playback ───────────────────────────────────────────────────── */}
         <SectionLabel label="PLAYBACK" C={C} />
@@ -305,7 +331,7 @@ export default function KwameSettingsScreen() {
           })}
         </View>
         <Text style={[s.footnote, { color: C.sub }]}>
-          Kwame's voice will automatically adjust to fit the selected region's accent.
+          {"Kwame's voice will automatically adjust to fit the selected region's accent."}
         </Text>
 
         {/* ── Personality ────────────────────────────────────────────────── */}
@@ -349,6 +375,36 @@ export default function KwameSettingsScreen() {
               thumbColor="#FFFFFF"
             />
           </View>
+          <View style={[s.rowLayout, { borderTopColor: C.divider, borderTopWidth: StyleSheet.hairlineWidth }]}>
+            <View style={s.rowLabels}>
+              <Text style={[s.rowTitle, { color: C.text }]}>Play voice replies</Text>
+              <Text style={[s.rowSubtitle, { color: C.sub }]}>
+                {"When you send a voice message, Kwame's spoken answer plays as soon as it comes"}
+              </Text>
+            </View>
+            <Switch
+              value={settings.autoplayVoice}
+              onValueChange={(v) => set('autoplayVoice', v)}
+              trackColor={{ false: C.raised, true: ORANGE }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+          {Platform.OS === 'android' && (
+            <View style={[s.rowLayout, { borderTopColor: C.divider, borderTopWidth: StyleSheet.hairlineWidth }]}>
+              <View style={s.rowLabels}>
+                <Text style={[s.rowTitle, { color: C.text }]}>Talk to interrupt</Text>
+                <Text style={[s.rowSubtitle, { color: C.sub }]}>
+                  In voice mode, start talking and Kwame stops to listen
+                </Text>
+              </View>
+              <Switch
+                value={settings.bargeIn}
+                onValueChange={(v) => set('bargeIn', v)}
+                trackColor={{ false: C.raised, true: ORANGE }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+          )}
         </View>
 
         {/* ── Voice detection ────────────────────────────────────────────── */}
@@ -397,6 +453,7 @@ const s = StyleSheet.create({
   headerTitle:  { fontSize: 17, fontWeight: '600' },
 
   content: { paddingHorizontal: 16, paddingTop: 10 },
+  badge: { fontSize: 11, fontWeight: '800', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, overflow: 'hidden' },
 
   sectionLabel: {
     fontSize: 12, fontWeight: '600', letterSpacing: 0.6,

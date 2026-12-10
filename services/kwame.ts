@@ -87,6 +87,16 @@ export type KwameCard =
     }
   | { type: "choose_place"; id: string; field: "from" | "to"; unresolved: string; saved_places: KwameSavedPlace[] };
 
+/** A photo with a message: on this phone (uri) until the server's copy is known (url). */
+export interface KwameImage { uri?: string; url?: string; width?: number | null; height?: number | null }
+
+/**
+ * A voice message (the rider's) or Kwame's spoken answer: its length, the
+ * recording on this phone when we have it, and the server's copy (a signed
+ * link, a day long) so it plays on any phone.
+ */
+export interface KwameVoice { seconds?: number; uri?: string; url?: string; mime?: string }
+
 export interface KwameMessage {
   /** The server's id, or a temporary "local-…" one until it's known. */
   id: string;
@@ -94,8 +104,9 @@ export interface KwameMessage {
   text: string;
   cards: KwameCard[];
   suggestions: string[];
-  /** A voice message: its length, and the recording on this phone when we have it. */
-  voice: { seconds?: number; uri?: string } | null;
+  voice: KwameVoice | null;
+  /** Photos sent with the rider's message. */
+  images?: KwameImage[];
   sources: string[];
   feedback: 1 | -1 | null;
   created_at?: string | null;
@@ -117,12 +128,18 @@ export interface KwameChatBody {
   conversation_id?: string | null;
   text?: string;
   audio?: { base64: string; mime: string };
+  /** Up to 4, JPEG (the server makes them ~1280 px and drops their EXIF). */
+  images?: { base64: string; mime: string }[];
   lat?: number;
   lng?: number;
   regenerate?: boolean;
   edit_message_id?: number;
   speak?: boolean;
+  /** With speak: the answer spoken sentence by sentence as it's written (voice mode). */
+  audio_stream?: boolean;
   voice_settings?: {
+    /** One of GET /kwame/voices. */
+    voice?: string;
     voice_name?: string;
     speaking_rate?: number;
     pitch?: number;
@@ -132,6 +149,9 @@ export interface KwameChatBody {
   context?: Record<string, unknown>;
 }
 
+/** Speech in voice mode: in order (seq), a holding phrase first while a tool runs. */
+export interface KwameAudioChunk { seq?: number; mime: string; base64: string; holding?: boolean }
+
 export interface KwameStreamHandlers {
   onStart?: (e: { conversation_id: string; user_message_id: number }) => void;
   onTool?: (e: { name: string; label: string }) => void;
@@ -139,7 +159,9 @@ export interface KwameStreamHandlers {
   onCard?: (card: KwameCard) => void;
   onSuggestions?: (items: string[]) => void;
   onTranscript?: (e: { message_id: number; text: string }) => void;
-  onAudio?: (e: { mime: string; base64: string }) => void;
+  onAudio?: (e: KwameAudioChunk) => void;
+  /** Kwame's spoken answer, kept with it (the rider spoke). */
+  onVoice?: (e: { message_id: number; url?: string; mime?: string; seconds?: number }) => void;
   onDone?: (e: { message_id: number; title: string | null; sources: string[] }) => void;
   onError?: (e: { code: string; message: string }) => void;
 }
@@ -208,6 +230,7 @@ export async function streamKwame(body: KwameChatBody, on: KwameStreamHandlers, 
       case "suggestions": on.onSuggestions?.(Array.isArray(d.items) ? d.items : []); break;
       case "transcript": on.onTranscript?.(d); break;
       case "audio": on.onAudio?.(d); break;
+      case "voice": on.onVoice?.(d); break;
       case "done": on.onDone?.(d); break;
       case "error": on.onError?.(d); break;
     }
@@ -268,10 +291,42 @@ export function fromServer(m: any): KwameMessage {
     cards: Array.isArray(m.cards) ? m.cards : [],
     suggestions: Array.isArray(m.suggestions) ? m.suggestions : [],
     voice: m.voice ?? null,
+    images: Array.isArray(m.images) ? m.images : [],
     sources: Array.isArray(m.sources) ? m.sources : [],
     feedback: m.feedback === 1 || m.feedback === -1 ? m.feedback : null,
     created_at: m.created_at ?? null,
   };
+}
+
+// ── Voices ───────────────────────────────────────────────────────────────────
+
+export interface KwameVoiceOption {
+  id: string;
+  name: string;
+  gender: "male" | "female" | string;
+  accent: string | null;
+  trait: string | null;
+  /** ElevenLabs: Kwame's best voice, while the month's budget lasts. */
+  premium: boolean;
+  preview_url: string;
+}
+
+export async function listVoices(): Promise<{ voices: KwameVoiceOption[]; default: string; selected: string }> {
+  const res = await api.get("/kwame/voices", await auth());
+  return { voices: res.data.data ?? [], default: res.data.default, selected: res.data.selected };
+}
+
+/** Kwame's settings saved on the account (signed in): the voice, and autoplay of voice replies. */
+export async function getAccountKwameSettings(): Promise<{ voice: string | null; autoplay: boolean } | null> {
+  if (!useAuthStore.getState().token) return null;
+  const res = await api.get("/auth/settings", await auth());
+  const k = res.data?.kwame ?? {};
+  return { voice: k.voice ?? null, autoplay: !!k.autoplay };
+}
+
+export async function saveAccountKwameSettings(patch: { voice?: string | null; autoplay?: boolean }) {
+  if (!useAuthStore.getState().token) return;
+  await api.patch("/auth/settings", { kwame: patch }, await auth());
 }
 
 /** Where an answer came from, as the chips under it say. */

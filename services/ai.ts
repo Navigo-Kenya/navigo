@@ -103,6 +103,8 @@ export function mapboxJourneyThumb(fromLng: number, fromLat: number, toLng: numb
 }
 
 export interface VoiceSettings {
+  /** One of GET /kwame/voices ("kwame", "zara"…). */
+  voice?:          string;
   voice_name?:     string;
   speaking_rate?:  number;
   pitch?:          number;

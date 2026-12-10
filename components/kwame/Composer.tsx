@@ -1,6 +1,7 @@
 // components/kwame/Composer.tsx
 //
-// Where you ask Kwame: "+" (share your location, a saved place), the text
+// Where you ask Kwame: "+" (a photo from the camera or the gallery, your
+// location, a saved place; photos wait above the field), the text
 // field (grows to five lines), and on the right the one control that fits:
 // Send when there's text, Stop while Kwame answers, otherwise the mic and
 // voice mode. Hold the mic to record a voice message, the way WhatsApp does
@@ -12,6 +13,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming, Fad
 import * as Haptics from "expo-haptics";
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
 import { File } from "expo-file-system";
+import { Image } from "expo-image";
 import { Icon } from "@/components/icons/Icon";
 import { stop as stopAudio } from "./audio";
 import { ORANGE, RED, type KwamePalette } from "./theme";
@@ -24,9 +26,12 @@ const LOCK_DY = -70;
 
 export interface VoiceNote { base64: string; mime: string; uri: string; seconds: number }
 
-export function Composer({ C, value, onChangeText, streaming, editing, onCancelEdit, onSend, onStop, onVoiceNote, onPlus, onVoiceMode, bottomInset }: {
+export function Composer({ C, value, onChangeText, photos, onRemovePhoto, streaming, editing, onCancelEdit, onSend, onStop, onVoiceNote, onPlus, onVoiceMode, bottomInset }: {
   C: KwamePalette;
   value: string;
+  /** Photos waiting to go with the message. */
+  photos: { uri: string }[];
+  onRemovePhoto: (index: number) => void;
   onChangeText: (t: string) => void;
   streaming: boolean;
   /** Editing one of your messages: the banner above the field. */
@@ -155,7 +160,7 @@ export function Composer({ C, value, onChangeText, streaming, editing, onCancelE
   finishRef.current = finish;
 
   const micStyle = useAnimatedStyle(() => ({ transform: [{ translateX: slideX.value }, { translateY: slideY.value }, { scale: modeRefScale(slideX.value) }] }));
-  const hasText = value.trim().length > 0;
+  const hasText = value.trim().length > 0 || photos.length > 0;
   const recording = mode !== "idle";
   const seconds = Math.floor((rec.durationMillis ?? 0) / 1000);
 
@@ -168,6 +173,19 @@ export function Composer({ C, value, onChangeText, streaming, editing, onCancelE
           <Pressable onPress={onCancelEdit} hitSlop={10} accessibilityRole="button" accessibilityLabel="Cancel editing">
             <Icon name="close" size={16} color={C.sub} />
           </Pressable>
+        </View>
+      )}
+
+      {photos.length > 0 && !recording && (
+        <View style={s.photos}>
+          {photos.map((p, i) => (
+            <Animated.View key={`${p.uri}-${i}`} entering={FadeIn.duration(150)} style={[s.thumb, { borderColor: C.line }]}>
+              <Image source={{ uri: p.uri }} style={StyleSheet.absoluteFill} contentFit="cover" accessibilityIgnoresInvertColors />
+              <Pressable onPress={() => { Haptics.selectionAsync(); onRemovePhoto(i); }} hitSlop={8} style={s.thumbX} accessibilityRole="button" accessibilityLabel={`Remove photo ${i + 1}`}>
+                <Icon name="close" size={12} color="#FFFFFF" />
+              </Pressable>
+            </Animated.View>
+          ))}
         </View>
       )}
 
@@ -198,13 +216,13 @@ export function Composer({ C, value, onChangeText, streaming, editing, onCancelE
           </View>
         ) : (
           <>
-            <Pressable onPress={() => { Haptics.selectionAsync(); onPlus(); }} style={[s.side, { backgroundColor: C.card }]} accessibilityRole="button" accessibilityLabel="Add your location or a saved place">
+            <Pressable onPress={() => { Haptics.selectionAsync(); onPlus(); }} style={[s.side, { backgroundColor: C.card }]} accessibilityRole="button" accessibilityLabel="Add a photo, your location or a saved place">
               <Icon name="add" size={22} color={C.text} />
             </Pressable>
             <TextInput
               value={value}
               onChangeText={onChangeText}
-              placeholder="Ask Kwame"
+              placeholder={photos.length ? "Ask about the photo" : "Ask Kwame"}
               placeholderTextColor={C.faint}
               multiline
               style={[s.input, { color: C.text }]}
@@ -274,4 +292,7 @@ const s = StyleSheet.create({
   levels: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 2, height: 28, overflow: "hidden" },
   level: { width: 3, borderRadius: 2 },
   slide: { fontSize: 13, fontWeight: "600" },
+  photos: { flexDirection: "row", gap: 8, paddingHorizontal: 4, paddingBottom: 8 },
+  thumb: { width: 60, height: 60, borderRadius: 14, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
+  thumbX: { position: "absolute", top: 4, right: 4, width: 20, height: 20, borderRadius: 10, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center" },
 });
