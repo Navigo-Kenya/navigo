@@ -17,6 +17,7 @@ import {
   streamKwame,
   updateConversation,
   type FeedbackReason,
+  type KwameAudioChunk,
   type KwameChatBody,
   type KwameConversationSummary,
   type KwameMessage,
@@ -29,11 +30,15 @@ const KEEP = 8;
 export interface KwameSendInput {
   text?: string;
   audio?: { base64: string; mime: string; uri?: string; seconds?: number };
+  /** Photos (JPEG base64), shown from the phone's copy until the server's is known. */
+  images?: { base64: string; uri: string; width?: number; height?: number }[];
 }
 
 /** What the screen adds to each message: where the rider is, the voice, the live trip. */
-export type KwameExtras = Pick<KwameChatBody, "lat" | "lng" | "voice_settings" | "context" | "speak"> & {
-  onAudio?: (a: { mime: string; base64: string }) => void;
+export type KwameExtras = Pick<KwameChatBody, "lat" | "lng" | "voice_settings" | "context" | "speak" | "audio_stream"> & {
+  onAudio?: (a: KwameAudioChunk) => void;
+  /** Kwame's spoken answer is ready (it plays from the message too). */
+  onVoice?: (messageId: string, url: string) => void;
 };
 
 interface Failure {
@@ -128,7 +133,7 @@ export const useKwameStore = create<KwameState>((set, get) => {
 
     try {
       await streamKwame(
-        { ...body, lat: extras.lat, lng: extras.lng, voice_settings: extras.voice_settings, context: extras.context, speak: extras.speak },
+        { ...body, lat: extras.lat, lng: extras.lng, voice_settings: extras.voice_settings, context: extras.context, speak: extras.speak, audio_stream: extras.audio_stream },
         {
           onStart: (e) => {
             set({ conversationId: e.conversation_id });
@@ -143,6 +148,11 @@ export const useKwameStore = create<KwameState>((set, get) => {
           onSuggestions: (items) => patch(assistantId, (m) => ({ ...m, suggestions: items })),
           onTranscript: (e) => set((s) => ({ messages: s.messages.map((m) => (m.id === String(e.message_id) ? { ...m, text: e.text } : m)) })),
           onAudio: (a) => extras.onAudio?.(a),
+          onVoice: (e) => {
+            if (!e.url) return;
+            patch(assistantId, (m) => ({ ...m, voice: { url: e.url, mime: e.mime, seconds: e.seconds } }));
+            extras.onVoice?.(String(e.message_id), e.url);
+          },
           onDone: (e) => {
             patch(assistantId, (m) => ({ ...m, id: String(e.message_id), sources: e.sources ?? [] }));
             assistantId = String(e.message_id);
@@ -208,7 +218,12 @@ export const useKwameStore = create<KwameState>((set, get) => {
       get().send(input, extras);
     };
     await run(
-      { conversation_id: get().conversationId, text: text || undefined, audio: input.audio ? { base64: input.audio.base64, mime: input.audio.mime } : undefined },
+      {
+        conversation_id: get().conversationId,
+        text: text || undefined,
+        audio: input.audio ? { base64: input.audio.base64, mime: input.audio.mime } : undefined,
+        images: input.images?.length ? input.images.map((i) => ({ base64: i.base64, mime: "image/jpeg" })) : undefined,
+      },
       extras,
       uid,
       again,
@@ -282,7 +297,7 @@ export const useKwameStore = create<KwameState>((set, get) => {
 
     send: async (input, extras) => {
       const text = input.text?.trim() ?? "";
-      if (!text && !input.audio) return;
+      if (!text && !input.audio && !input.images?.length) return;
       const uid = localId("u");
       const net = await NetInfo.fetch().catch(() => null);
       const offline = net?.isConnected === false;
@@ -292,6 +307,7 @@ export const useKwameStore = create<KwameState>((set, get) => {
         messages: [...s.messages, {
           id: uid, role: "user", text, cards: [], suggestions: [], sources: [], feedback: null, pending: offline || undefined,
           voice: input.audio ? { seconds: input.audio.seconds, uri: input.audio.uri } : null,
+          images: input.images?.map((i) => ({ uri: i.uri, width: i.width, height: i.height })),
         }],
       }));
       if (offline || get().streaming || queue.length) {

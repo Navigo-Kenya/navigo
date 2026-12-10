@@ -1,17 +1,20 @@
 // components/kwame/MessageRow.tsx
 //
-// One message in the chat. Yours: a bubble (a voice message plays back,
-// with its speed and its transcript folded under it); long-press to edit or
-// copy. Kwame's: no bubble, the full width, markdown streaming in, what he's
-// doing while he works ("Checking routes…"), the cards, where the answer
-// came from, and the actions: copy, read aloud, 👍 / 👎 (with a reason),
-// regenerate (switch between answers, "2/2"), share.
+// One message in the chat. Yours: a bubble (photos on top, tap one to see it
+// whole; a voice message plays back, from this phone or the server, with its
+// speed and its transcript folded under it); long-press to edit or copy.
+// Kwame's: no bubble, the full width, markdown streaming in, what he's doing
+// while he works ("Checking routes…"), the cards, his spoken answer when you
+// spoke to him, where the answer came from, and the actions: copy, read
+// aloud, 👍 / 👎 (with a reason), regenerate (switch between answers, "2/2"),
+// share.
 import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming, FadeIn } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
+import { Image } from "expo-image";
 import { Icon, type IconName } from "@/components/icons/Icon";
-import { SOURCE_LABELS, type KwameCard, type KwameMessage } from "@/services/kwame";
+import { SOURCE_LABELS, type KwameCard, type KwameImage, type KwameMessage } from "@/services/kwame";
 import { CardView, type CardActions } from "./cards/CardView";
 import { KwameMarkdown } from "./KwameMarkdown";
 import { setRate, useKwameAudio } from "./audio";
@@ -28,6 +31,7 @@ export interface RowHandlers {
   /** Long-press on your message. */
   onUserMenu: (m: KwameMessage) => void;
   onPlayVoice: (m: KwameMessage) => void;
+  onOpenPhoto: (images: KwameImage[], index: number) => void;
   onVariant: (index: number) => void;
 }
 
@@ -60,16 +64,21 @@ export const MessageRow = React.memo(function MessageRow({ m, C, width, isLastAn
 // ── Yours ────────────────────────────────────────────────────────────────────
 
 function UserRow({ m, C, width, h }: { m: KwameMessage; C: KwamePalette; width: number; h: RowHandlers }) {
+  const images = m.images ?? [];
+  const max = width * 0.8;
   return (
     <Animated.View entering={FadeIn.duration(160)} style={s.userWrap}>
-      <Pressable
-        onLongPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); h.onUserMenu(m); }}
-        delayLongPress={320}
-        style={[s.userBubble, { backgroundColor: C.bubble, maxWidth: width * 0.8 }]}
-        accessibilityHint="Hold for edit and copy"
-      >
-        {m.voice ? <VoiceBubble m={m} C={C} onPlay={() => h.onPlayVoice(m)} /> : <Text style={[s.userText, { color: C.text }]} selectable>{m.text}</Text>}
-      </Pressable>
+      {images.length > 0 && <PhotoGrid images={images} width={Math.min(max, 280)} C={C} onOpen={(i) => h.onOpenPhoto(images, i)} />}
+      {(!!m.voice || !!m.text) && (
+        <Pressable
+          onLongPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); h.onUserMenu(m); }}
+          delayLongPress={320}
+          style={[s.userBubble, { backgroundColor: C.bubble, maxWidth: max }]}
+          accessibilityHint="Hold for edit and copy"
+        >
+          {m.voice ? <VoiceBubble m={m} C={C} onPlay={() => h.onPlayVoice(m)} /> : <Text style={[s.userText, { color: C.text }]} selectable>{m.text}</Text>}
+        </Pressable>
+      )}
       {m.pending && (
         <View style={s.pending}>
           <Icon name="cloud-offline-outline" size={12} color={C.faint} />
@@ -95,13 +104,40 @@ function bars(seed: string, n = 28): number[] {
   });
 }
 
-function VoiceBubble({ m, C, onPlay }: { m: KwameMessage; C: KwamePalette; onPlay: () => void }) {
+/** One photo, or a grid of two to four; each opens whole. */
+function PhotoGrid({ images, width, C, onOpen }: { images: KwameImage[]; width: number; C: KwamePalette; onOpen: (i: number) => void }) {
+  const one = images.length === 1;
+  const gap = 4;
+  const cell = (width - gap) / 2;
+  const ratio = one && images[0].width && images[0].height ? Math.max(0.65, Math.min(1.6, images[0].width / images[0].height)) : 1;
+  return (
+    <View style={[s.grid, { width, gap }]}>
+      {images.map((img, i) => {
+        const w = one ? width : images.length === 3 && i === 0 ? width : cell;
+        const hgt = one ? width / ratio : cell;
+        return (
+          <Pressable
+            key={(img.url ?? img.uri ?? "") + i}
+            onPress={() => { Haptics.selectionAsync(); onOpen(i); }}
+            style={[s.photo, { width: w, height: hgt, backgroundColor: C.raised }]}
+            accessibilityRole="imagebutton"
+            accessibilityLabel={`Photo ${i + 1} of ${images.length}. Tap to see it whole`}
+          >
+            <Image source={{ uri: img.uri ?? img.url }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} accessibilityIgnoresInvertColors />
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function VoiceBubble({ m, C, onPlay, transcriptToggle = true }: { m: KwameMessage; C: KwamePalette; onPlay: () => void; transcriptToggle?: boolean }) {
   const playing = useKwameAudio((st) => st.playingId === m.id);
   const progress = useKwameAudio((st) => (st.playingId === m.id ? st.progress : 0));
   const rate = useKwameAudio((st) => st.rate);
   const [transcript, setTranscript] = useState(false);
-  const shape = useMemo(() => bars(m.id.replace(/^local-u-/, "")), [m.id]);
-  const canPlay = !!m.voice?.uri;
+  const shape = useMemo(() => bars(m.id.replace(/^local-[ua]-/, "")), [m.id]);
+  const canPlay = !!(m.voice?.uri || m.voice?.url);
   return (
     <View style={{ gap: 6, minWidth: 210 }}>
       <View style={s.voiceRow}>
@@ -110,7 +146,7 @@ function VoiceBubble({ m, C, onPlay }: { m: KwameMessage; C: KwamePalette; onPla
           disabled={!canPlay}
           style={[s.play, { backgroundColor: canPlay ? ORANGE : C.line }]}
           accessibilityRole="button"
-          accessibilityLabel={playing ? "Pause voice message" : canPlay ? "Play voice message" : "Voice message, recorded on another phone"}
+          accessibilityLabel={playing ? "Pause" : canPlay ? (m.role === "assistant" ? "Play Kwame's answer" : "Play voice message") : "Voice message, not available"}
         >
           <Icon name={playing ? "pause" : "play"} size={16} color="#FFFFFF" />
         </Pressable>
@@ -127,7 +163,7 @@ function VoiceBubble({ m, C, onPlay }: { m: KwameMessage; C: KwamePalette; onPla
           <Text style={[s.dur, { color: C.sub }]}>{fmt(m.voice?.seconds)}</Text>
         )}
       </View>
-      {!!m.text && (
+      {transcriptToggle && !!m.text && (
         <Pressable onPress={() => setTranscript((v) => !v)} hitSlop={6} accessibilityRole="button">
           {transcript ? (
             <Text style={[s.transcript, { color: C.text }]} selectable>{m.text}</Text>
@@ -167,6 +203,12 @@ function AssistantRow({ m, C, width, isLastAnswer, streaming, tool, liveIds, var
             </Animated.View>
           ))}
         </View>
+      )}
+
+      {done && !!(m.voice?.url || m.voice?.uri) && (
+        <Animated.View entering={FadeIn.duration(200)} style={[s.kwameVoice, { backgroundColor: C.raised }]}>
+          <VoiceBubble m={m} C={C} onPlay={() => h.onPlayVoice(m)} transcriptToggle={false} />
+        </Animated.View>
       )}
 
       {done && m.sources.length > 0 && (
@@ -282,6 +324,9 @@ const s = StyleSheet.create({
   showTranscript: { fontSize: 12.5, fontWeight: "600" },
   transcript: { fontSize: 14.5, lineHeight: 20 },
   aWrap: { paddingHorizontal: 16, paddingVertical: 8 },
+  grid: { flexDirection: "row", flexWrap: "wrap", marginBottom: 4 },
+  photo: { borderRadius: 16, overflow: "hidden" },
+  kwameVoice: { alignSelf: "flex-start", marginTop: 10, borderRadius: 18, paddingHorizontal: 10, paddingVertical: 8, maxWidth: 300 },
   working: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 24, marginBottom: 6 },
   dots: { flexDirection: "row", gap: 4 },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: ORANGE },

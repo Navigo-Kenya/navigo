@@ -40,8 +40,8 @@ module.exports = {
         NSLocationWhenInUseUsageDescription: "Navigo uses your location to show nearby transit stops, plan routes, and display your position on the map.",
         NSLocationAlwaysAndWhenInUseUsageDescription: "Navigo uses your location in the background to track your journey, announce upcoming stops, and alert you when to board or alight, even when the app is not on screen.",
         NSLocationAlwaysUsageDescription: "Navigo uses your location in the background to track your journey, announce upcoming stops, and alert you when to board or alight, even when the app is not on screen.",
-        NSCameraUsageDescription: "Allow $(PRODUCT_NAME) to use your camera to take photos and short videos of stops and places for your reviews, and to update your profile picture.",
-        NSPhotoLibraryUsageDescription: "Allow $(PRODUCT_NAME) to access your photo library to add photos and short videos of stops and places to your reviews, and to choose a profile picture.",
+        NSCameraUsageDescription: "Allow $(PRODUCT_NAME) to use your camera to take photos and short videos of stops and places for your reviews, to show Kwame a stage or a sign, and to update your profile picture.",
+        NSPhotoLibraryUsageDescription: "Allow $(PRODUCT_NAME) to access your photo library to add photos and short videos of stops and places to your reviews, to show Kwame a photo, and to choose a profile picture.",
         // Apple Maps "Routing Apps": Navigo is offered for transit directions
         // in the areas of assets/routing/coverage.geojson (uploaded in App Store
         // Connect); modules/navigo-directions reads the hand-off.
@@ -165,8 +165,8 @@ module.exports = {
       [
         "expo-image-picker",
         {
-          photosPermission: "Allow $(PRODUCT_NAME) to access your photo library to add photos and short videos of stops and places to your reviews, and to choose a profile picture.",
-          cameraPermission: "Allow $(PRODUCT_NAME) to use your camera to take photos and short videos of stops and places for your reviews, and to update your profile picture.",
+          photosPermission: "Allow $(PRODUCT_NAME) to access your photo library to add photos and short videos of stops and places to your reviews, to show Kwame a photo, and to choose a profile picture.",
+          cameraPermission: "Allow $(PRODUCT_NAME) to use your camera to take photos and short videos of stops and places for your reviews, to show Kwame a stage or a sign, and to update your profile picture.",
           microphonePermission: "Navigo uses your microphone so you can speak your destination to the built-in AI trip-planning assistant, and to record sound in the short videos you add to a review.",
           isAccessMediaLocationEnabled: true,
         },
