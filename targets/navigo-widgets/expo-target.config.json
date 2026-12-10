@@ -3,7 +3,7 @@
   "name": "NavigoWidgets",
   "bundleIdentifier": ".widget",
   "deploymentTarget": "16.4",
-  "frameworks": ["WidgetKit", "SwiftUI", "ActivityKit"],
+  "frameworks": ["WidgetKit", "SwiftUI", "ActivityKit", "AppIntents"],
   "entitlements": {
     "com.apple.security.application-groups": ["group.com.navigo.ke"]
   }

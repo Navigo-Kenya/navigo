@@ -142,6 +142,7 @@ module.exports = {
       require("./plugins/withLiveActivity"),
       require("./plugins/withAndroidWidget"),
       require("./plugins/withWorkManagerFix"),
+      require("./plugins/withKwameVoiceService"),
       "expo-asset",
       "expo-router",
       "expo-secure-store",

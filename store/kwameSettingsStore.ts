@@ -11,6 +11,8 @@ export interface KwameSettings {
   autoplayVoice:      boolean;
   /** Voice mode: talking while Kwame speaks stops him. */
   bargeIn:            boolean;
+  /** Kwame's button on every screen (the dock). */
+  dock:               boolean;
   /** What Kwame may use ("What Kwame knows"). Saved on the account, which the server enforces; the phone also keeps its position and calendar to itself when they're off. */
   sources:            KwameSources;
   /** The old Google voice name, sent until a voice of ours is chosen. */
@@ -28,6 +30,7 @@ const DEFAULTS: KwameSettings = {
   voice:              null,
   autoplayVoice:      false,
   bargeIn:            true,
+  dock:               true,
   sources:            ALL_SOURCES_ON,
   voiceName:          "en-US-Neural2-D",
   speakingRate:       1.05,

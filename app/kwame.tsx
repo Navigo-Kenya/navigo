@@ -40,14 +40,13 @@ import { KwameMapModal } from "@/components/kwame/KwameMapModal";
 import { KwamePhotoViewer } from "@/components/kwame/KwamePhotoViewer";
 import { KwamePlaceSheet } from "@/components/kwame/KwamePlaceSheet";
 import { MessageRow, type RowHandlers } from "@/components/kwame/MessageRow";
-import { VoiceMode } from "@/components/kwame/VoiceMode";
 import { play, readAloud, stop as stopAudio, useKwameAudio } from "@/components/kwame/audio";
 import { kwamePalette, ORANGE, RED } from "@/components/kwame/theme";
-import { getUpcomingCalendarEvents } from "@/services/calendarContext";
-import type { FeedbackReason, KwameAudioChunk, KwameCard, KwameImage, KwameMessage, KwamePlace } from "@/services/kwame";
+import { kwameExtras, setHere, voiceSettingsOf, warmUp } from "@/services/kwameContext";
+import type { FeedbackReason, KwameCard, KwameImage, KwameMessage, KwamePlace } from "@/services/kwame";
 import { useKwameSettingsStore } from "@/store/kwameSettingsStore";
 import { useKwameStore, type KwameExtras } from "@/store/kwameStore";
-import { useNavStateStore } from "@/store/navStateStore";
+import { useKwameVoice } from "@/store/kwameVoiceStore";
 import { useSavedStore } from "@/store/savedStore";
 import { placeLink, shareLink } from "@/utils/shareLinks";
 
@@ -60,11 +59,6 @@ const REASONS: { value: FeedbackReason; label: string; icon: IconName }[] = [
 ];
 
 interface Menu { title?: string; subtitle?: string; actions: SheetAction[] }
-
-const voiceSettingsOf = () => {
-  const s = useKwameSettingsStore.getState().settings;
-  return { voice: s.voice ?? undefined, voice_name: s.voiceName, speaking_rate: s.speakingRate, pitch: s.pitch, language_code: s.languageCode, response_style: s.responseStyle };
-};
 
 const MAX_PHOTOS = 4;
 /** The server takes 8 MB of base64 a photo; a phone photo at 0.7 is ~2–4 MB. */
@@ -90,7 +84,6 @@ export default function KwameScreen() {
   const [text, setText] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [drawer, setDrawer] = useState(false);
-  const [voice, setVoice] = useState(false);
   const [place, setPlace] = useState<KwamePlace | null>(null);
   const [mapCard, setMapCard] = useState<KwameCard | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -103,30 +96,17 @@ export default function KwameScreen() {
   const [viewer, setViewer] = useState<{ images: KwameImage[]; index: number } | null>(null);
 
   const list = useRef<FlatList<KwameMessage>>(null);
-  const here = useRef<{ lat: number; lng: number } | null>(null);
-  const calendar = useRef<unknown[] | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── Setup ──────────────────────────────────────────────────────────────────
   useEffect(() => {
     useKwameSettingsStore.getState().load().then(() => useKwameSettingsStore.getState().syncFromAccount());
     useKwameStore.getState().hydrate().then(() => useKwameStore.getState().refreshList());
-    (async () => {
-      try {
-        const { status } = await Location.getForegroundPermissionsAsync();
-        if (status !== "granted") return;
-        const last = await Location.getLastKnownPositionAsync();
-        if (last) here.current = { lat: last.coords.latitude, lng: last.coords.longitude };
-        const now = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-        here.current = { lat: now.coords.latitude, lng: now.coords.longitude };
-      } catch {}
-    })();
-    useKwameSettingsStore.getState().load().then(() => {
-      if (!useKwameSettingsStore.getState().settings.sources.calendar) return;
-      getUpcomingCalendarEvents().then((ev) => { calendar.current = ev.length ? ev : null; }).catch(() => {});
-    });
+    // Where the rider is and their calendar, read now so sending never waits.
+    useKwameSettingsStore.getState().load().then(() => warmUp(true));
     return () => {
-      stopAudio();
+      // Voice mode keeps talking after the chat closes; anything else playing stops.
+      if (!useKwameVoice.getState().active) stopAudio();
       if (toastTimer.current) clearTimeout(toastTimer.current);
     };
   }, []);
@@ -138,28 +118,7 @@ export default function KwameScreen() {
   }, []);
 
   /** Where the rider is, the voice, the live trip and the calendar: sent with each message. */
-  const extras = useCallback((): KwameExtras => {
-    const nav = useNavStateStore.getState().snapshot;
-    const onTrip = nav.tripStatus !== "IDLE" && nav.tripStatus !== "ARRIVED";
-    const context: Record<string, unknown> = {};
-    if (onTrip) {
-      context.nav = {
-        trip_status: nav.tripStatus, destination: nav.destination, next_instruction: nav.nextInstruction,
-        segment_mode: nav.currentSegmentMode, current_line: nav.currentLine, stops_remaining: nav.stopsRemaining,
-        current_stop: nav.currentStopName, remaining_m: nav.remainingDistanceM,
-        eta: nav.etaIso ? new Date(nav.etaIso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null,
-      };
-    }
-    // What the rider switched off in "What Kwame knows" stays on the phone.
-    const { sources } = useKwameSettingsStore.getState().settings;
-    if (calendar.current && sources.calendar) context.calendar_events = calendar.current;
-    return {
-      lat: sources.location ? here.current?.lat : undefined,
-      lng: sources.location ? here.current?.lng : undefined,
-      voice_settings: voiceSettingsOf(),
-      context: Object.keys(context).length ? context : undefined,
-    };
-  }, []);
+  const extras = useCallback((): KwameExtras => kwameExtras(), []);
 
   const toBottom = useCallback(() => list.current?.scrollToOffset({ offset: 0, animated: true }), []);
 
@@ -203,10 +162,6 @@ export default function KwameScreen() {
     });
     toBottom();
   };
-
-  const sendVoice = useCallback(async (audio: VoiceNote, onAudio: (a: KwameAudioChunk) => void) => {
-    await useKwameStore.getState().send({ audio }, { ...extras(), speak: true, audio_stream: true, onAudio });
-  }, [extras]);
 
   /** Photos from the camera or the gallery: JPEG, ready to send. */
   const pickPhotos = async (from: "camera" | "library") => {
@@ -325,7 +280,7 @@ export default function KwameScreen() {
               const perm = await Location.requestForegroundPermissionsAsync();
               if (perm.status !== "granted") return flash("Location is off for Navigo");
               const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-              here.current = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+              setHere(pos.coords.latitude, pos.coords.longitude);
               const found = await Location.reverseGeocodeAsync({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }).catch(() => []);
               const g = found[0];
               const label = [g?.name && g.name !== g?.street ? g.name : null, g?.street, g?.district ?? g?.subregion].filter(Boolean).slice(0, 2).join(", ");
@@ -497,7 +452,7 @@ export default function KwameScreen() {
           onStop={() => useKwameStore.getState().stop()}
           onVoiceNote={sendNote}
           onPlus={openPlus}
-          onVoiceMode={() => { stopAudio(); setVoice(true); }}
+          onVoiceMode={() => { stopAudio(); useKwameVoice.getState().start(); }}
           bottomInset={insets.bottom}
         />
       </KeyboardAvoidingView>
@@ -505,7 +460,6 @@ export default function KwameScreen() {
       <KwameDrawer visible={drawer} C={C} onClose={() => setDrawer(false)} />
       <KwamePlaceSheet place={place} C={C} onClose={() => setPlace(null)} onAsk={ask} />
       <KwameMapModal card={mapCard} C={C} onClose={() => setMapCard(null)} onAsk={ask} />
-      <VoiceMode visible={voice} C={C} onClose={() => setVoice(false)} sendVoice={sendVoice} />
       <KwamePhotoViewer photos={viewer} onClose={() => setViewer(null)} />
       <ActionSheet visible={!!menu} title={menu?.title} subtitle={menu?.subtitle} actions={menu?.actions ?? []} onClose={() => setMenu(null)} />
     </View>

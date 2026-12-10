@@ -408,6 +408,25 @@ export default function KwameSettingsScreen() {
           )}
         </View>
 
+        {/* ── Everywhere ─────────────────────────────────────────────────── */}
+        <SectionLabel label="EVERYWHERE" C={C} />
+        <View style={[s.card, { backgroundColor: C.card }]}>
+          <View style={s.rowLayout}>
+            <View style={s.rowLabels}>
+              <Text style={[s.rowTitle, { color: C.text }]}>Kwame on every screen</Text>
+              <Text style={[s.rowSubtitle, { color: C.sub }]}>
+                {"A button to ask Kwame from anywhere in the app. Tap it to ask, hold it to talk, drag it out of the way"}
+              </Text>
+            </View>
+            <Switch
+              value={settings.dock}
+              onValueChange={(v) => set('dock', v)}
+              trackColor={{ false: C.raised, true: ORANGE }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
+        </View>
+
         {/* ── Voice detection ────────────────────────────────────────────── */}
         <SectionLabel label="VOICE DETECTION" C={C} />
         <View style={[s.card, { backgroundColor: C.card }]}>

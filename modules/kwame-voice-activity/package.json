@@ -1,0 +1,11 @@
+{
+  "name": "kwame-voice-activity",
+  "version": "1.0.0",
+  "description": "Kwame's voice session on the iOS lock screen and in the Dynamic Island, with Mute and End",
+  "main": "src/index",
+  "types": "src/index",
+  "peerDependencies": {
+    "expo": "*",
+    "expo-modules-core": "*"
+  }
+}
