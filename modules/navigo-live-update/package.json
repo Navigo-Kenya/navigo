@@ -1,0 +1,11 @@
+{
+  "name": "navigo-live-update",
+  "version": "1.0.0",
+  "description": "The journey as an Android 16 Live Update: the trip as a track with the vehicle riding it, the arrival, in the status bar",
+  "main": "src/index",
+  "types": "src/index",
+  "peerDependencies": {
+    "expo": "*",
+    "expo-modules-core": "*"
+  }
+}

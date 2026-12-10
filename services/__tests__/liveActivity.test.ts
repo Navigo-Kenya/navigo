@@ -8,8 +8,9 @@ jest.mock("navigo-live-activity", () => ({
 }));
 jest.mock("expo-notifications", () => ({ AndroidImportance: { LOW: 2 }, scheduleNotificationAsync: jest.fn(), setNotificationChannelAsync: jest.fn() }));
 jest.mock("@notifee/react-native", () => { throw new Error("not in tests"); });
+jest.mock("@/modules/navigo-live-update/src", () => ({ isLiveUpdateSupported: () => false, showLiveUpdate: jest.fn(), cancelLiveUpdate: jest.fn() }));
 
-import { activityContent, modeSymbol, type JourneyMoment } from "../liveActivity";
+import { activityContent, journeyTrack, modeGlyph, modeSymbol, type JourneyMoment } from "../liveActivity";
 
 const NOW = new Date(2026, 11, 2, 12, 30).getTime();
 const ETA = new Date(2026, 11, 2, 12, 45);
@@ -88,5 +89,40 @@ describe("the journey on the lock screen", () => {
   it("names a symbol for every mode", () => {
     expect(["WALK", "BUS", "RAIL", "FERRY", "BICYCLE", "MOTORBIKE", "CAR", "??"].map(modeSymbol))
       .toEqual(["figure.walk", "bus.fill", "tram.fill", "ferry.fill", "bicycle", "scooter", "car.fill", "location.fill"]);
+  });
+
+  it("names a Navigo glyph for every mode (the vehicle on Android's track)", () => {
+    expect(["WALK", "BUS", "RAIL", "FERRY", "BICYCLE", "MOTORBIKE", "CAR", "??"].map(modeGlyph))
+      .toEqual(["walk", "bus", "train", "boat", "bicycle", "motorbike", "car", "location"]);
+  });
+});
+
+describe("the trip as a track", () => {
+  it("each leg ends where its share of the distance ends, in its colour; walks grey and dotted", () => {
+    const t = journeyTrack([
+      seg("WALK", { distance: 400 }),
+      seg("BUS", { distance: 3200, route_color: "1f5fd1" }),
+      seg("WALK", { distance: 400 }),
+    ]);
+    expect(t.legEnds).toEqual([0.1, 0.9, 1]);
+    expect(t.legColors).toEqual(["#9CA3AF", "#1F5FD1", "#9CA3AF"]);
+    expect(t.legWalk).toEqual([true, false, true]);
+  });
+
+  it("falls back to time, then to equal legs, and always ends at 1", () => {
+    expect(journeyTrack([seg("BUS", { duration: 600 }), seg("WALK", { duration: 200 })]).legEnds).toEqual([0.75, 1]);
+    expect(journeyTrack([seg("BUS"), seg("RAIL"), seg("WALK")]).legEnds).toEqual([0.333, 0.667, 1]);
+    expect(journeyTrack([]).legEnds).toEqual([]);
+  });
+
+  it("goes with every moment, with a few words for the status bar", () => {
+    const riding = activityContent(moment({ phase: "ride", leg: 1, stopsRemaining: 4 }), NOW);
+    expect(riding.legEnds).toHaveLength(3);
+    expect(riding).toMatchObject({ glyph: "bus", shortText: "4 stops" });
+    expect(activityContent(moment({ phase: "ride", leg: 1, stopsRemaining: 1 }), NOW).shortText).toBe("Next stop");
+    expect(activityContent(moment({ phase: "ride", leg: 1, stopsRemaining: 0 }), NOW).shortText).toBe("Get off");
+    expect(activityContent(moment({}), NOW)).toMatchObject({ glyph: "walk", shortText: "15 min" });
+    expect(activityContent(moment({ phase: "wait", leg: 1 }), NOW).glyph).toBe("bus");
+    expect(activityContent(moment({ arrived: true }), NOW)).toMatchObject({ glyph: "location", shortText: "Arrived" });
   });
 });

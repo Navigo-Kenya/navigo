@@ -102,7 +102,11 @@ public class NavigoLiveActivityModule: Module {
             minutesLeft: (dict["minutesLeft"] as? Int) ?? Int(dict["minutesLeft"] as? Double ?? -1),
             stopsLeft:   (dict["stopsLeft"] as? Int) ?? Int(dict["stopsLeft"] as? Double ?? -1),
             progress:    dict["progress"] as? Double ?? 0,
-            isPaused:    dict["isPaused"] as? Bool ?? false
+            isPaused:    dict["isPaused"] as? Bool ?? false,
+            legEnds:     (dict["legEnds"] as? [Any])?.compactMap { ($0 as? NSNumber)?.doubleValue } ?? [],
+            legColors:   dict["legColors"] as? [String] ?? [],
+            legWalk:     (dict["legWalk"] as? [Any])?.compactMap { ($0 as? NSNumber)?.boolValue } ?? [],
+            shortText:   dict["shortText"] as? String ?? ""
         )
     }
 }
