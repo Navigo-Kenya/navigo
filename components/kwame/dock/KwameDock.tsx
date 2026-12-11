@@ -18,13 +18,15 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Keyboard, Pressable, StyleSheet, Text, useColorScheme, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, {
-  cancelAnimation, Easing, runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming,
+  cancelAnimation, Easing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSegments } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { Storage } from "@/app/lib/storage";
 import { Icon } from "@/components/icons/Icon";
+import { kwameExtras } from "@/services/kwameContext";
+import { useKwameNudgeStore } from "@/store/kwameNudgeStore";
 import { useKwameSettingsStore } from "@/store/kwameSettingsStore";
 import { useKwameStore } from "@/store/kwameStore";
 import { useKwameVoice, voiceShortStatus } from "@/store/kwameVoiceStore";
@@ -34,6 +36,7 @@ import { KwameMiniSheet } from "./KwameMiniSheet";
 const SIZE = 54;
 const MARGIN = 10;
 const PILL_W = 176;
+const BUBBLE_W = 260;
 const POS_KEY = "kwame:dock:v1";
 /** Top-level routes where Kwame's button would be in the way. */
 const HIDDEN = new Set(["(auth)", "kwame", "kwame-settings", "place-review", "journey-complete", "search", "modal", "open-location", "l", "p", "s"]);
@@ -144,7 +147,18 @@ function Dock({ pill, onTap }: { pill: boolean; onTap: () => void }) {
   const shift = pill && right ? PILL_W - SIZE : 0;
   const place = useAnimatedStyle(() => ({ transform: [{ translateX: x.value - shift }, { translateY: y.value }] }), [shift]);
 
+  // Kwame's word during a trip sits beside the button, on the open side.
+  const bubbleW = Math.min(BUBBLE_W, W - SIZE - MARGIN * 3);
+  const bubblePlace = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: right ? x.value - bubbleW - 8 : x.value + SIZE + 8 },
+      { translateY: y.value - 6 },
+    ],
+  }), [right, bubbleW]);
+
   return (
+    <>
+    {!pill && <NudgeBubble width={bubbleW} dark={dark} style={bubblePlace} onAsk={onTap} />}
     <Animated.View style={[s.anchor, pill && { width: PILL_W }, place]} pointerEvents="box-none">
       {pill ? (
         <Pill right={right} dark={dark} gesture={gesture} />
@@ -156,6 +170,52 @@ function Dock({ pill, onTap }: { pill: boolean; onTap: () => void }) {
         </GestureDetector>
       )}
     </Animated.View>
+    </>
+  );
+}
+
+/** What Kwame noticed on the trip, and the question to ask him about it. */
+function NudgeBubble({ width, dark, style, onAsk }: {
+  width: number;
+  dark: boolean;
+  style: ReturnType<typeof useAnimatedStyle>;
+  onAsk: () => void;
+}) {
+  const nudge = useKwameNudgeStore((st) => st.nudge);
+  if (!nudge) return null;
+  const ask = () => {
+    Haptics.selectionAsync();
+    useKwameNudgeStore.getState().dismiss();
+    if (!useKwameStore.getState().streaming) useKwameStore.getState().send({ text: nudge.ask }, kwameExtras());
+    onAsk();
+  };
+  const fg = dark ? "#F4F4F5" : "#111827";
+  return (
+    <Animated.View style={[s.bubbleAnchor, { width }, style]} pointerEvents="box-none">
+      <Animated.View
+        key={nudge.key}
+        entering={FadeIn.duration(180)}
+        exiting={FadeOut.duration(150)}
+        style={[s.bubble, { backgroundColor: dark ? "#1F1F22" : "#FFFFFF" }]}
+        accessibilityLiveRegion="polite"
+      >
+        <View style={s.bubbleHead}>
+          <Text style={[s.bubbleText, { color: fg }]}>{nudge.text}</Text>
+          <Pressable
+            onPress={() => useKwameNudgeStore.getState().dismiss()}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss"
+          >
+            <Icon name="close" size={15} color={dark ? "#A1A1AA" : "#6B7280"} />
+          </Pressable>
+        </View>
+        <Pressable onPress={ask} style={s.bubbleAsk} accessibilityRole="button" accessibilityLabel={`Ask Kwame: ${nudge.ask}`}>
+          <Icon name="kwame" size={14} color="#FFFFFF" />
+          <Text style={s.bubbleAskText} numberOfLines={1}>{nudge.ask}</Text>
+        </Pressable>
+      </Animated.View>
+    </Animated.View>
   );
 }
 
@@ -163,6 +223,7 @@ function Dock({ pill, onTap }: { pill: boolean; onTap: () => void }) {
 function Avatar({ size = SIZE }: { size?: number }) {
   const phase = useKwameVoice((st) => (st.active ? (st.muted ? "muted" : st.phase) : "idle"));
   const writing = useKwameStore((st) => !!st.streaming);
+  const noticed = useKwameNudgeStore((st) => !!st.nudge);
   const busy = phase === "thinking" || (phase === "idle" && writing);
   const pulse = useSharedValue(0);
   const spin = useSharedValue(0);
@@ -188,6 +249,7 @@ function Avatar({ size = SIZE }: { size?: number }) {
       <View style={[s.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: phase === "muted" ? "#9CA3AF" : ORANGE }]}>
         <Icon name={phase === "listening" ? "mic" : phase === "speaking" ? "volume-high" : "kwame"} size={size * 0.46} color="#FFFFFF" />
       </View>
+      {noticed && <View style={s.dot} />}
     </View>
   );
 }
@@ -230,5 +292,15 @@ const s = StyleSheet.create({
   },
   pillMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8 },
   pillText: { flex: 1, fontSize: 14.5, fontWeight: "700" },
+  dot: { position: "absolute", top: 1, right: 1, width: 13, height: 13, borderRadius: 7, backgroundColor: "#DC2626", borderWidth: 2, borderColor: "#FFFFFF" },
+  bubbleAnchor: { position: "absolute", left: 0, top: 0 },
+  bubble: {
+    borderRadius: 16, padding: 12, gap: 10,
+    shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 8,
+  },
+  bubbleHead: { flexDirection: "row", gap: 8, alignItems: "flex-start" },
+  bubbleText: { flex: 1, fontSize: 14, lineHeight: 19, fontWeight: "500" },
+  bubbleAsk: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", backgroundColor: ORANGE, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, maxWidth: "100%" },
+  bubbleAskText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700", flexShrink: 1 },
   pillEnd: { width: 32, height: 32, borderRadius: 16, backgroundColor: "#DC2626", alignItems: "center", justifyContent: "center" },
 });

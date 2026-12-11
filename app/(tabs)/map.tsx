@@ -50,6 +50,7 @@ import { computeFit }            from "@/utils/cameraFit";
 import ARWalkView                from "@/components/ar/ARWalkView";
 
 import { useNavigation }       from "@/hooks/useNavigation";
+import { useKwameTripNudges } from "@/hooks/useKwameTripNudges";
 import { usePostJourneyStore } from "@/store/postJourneyStore";
 import { summarizeJourney, type FinishedJourney } from "@/utils/journeySummary";
 import { TripPath }            from "@/utils/tripPath";
@@ -204,6 +205,8 @@ export default function MapScreen() {
   const BG = dark ? "#0F0F0F" : "#F6F7F8";
 
   const { location: me, navState, locationPermissionDenied, openLocationSettings, gpsLost, wrongDirection, startNavigation, stopNavigation, pauseNavigation, resumeNavigation, isIndoor, canBoardTransit, boardTransit, turn, headingAway, phase, phaseNotice, undoPhase, canAlight, alightTransit, startRide, hazard, voteHazard, toast } = useNavigation();
+  // Kwame speaks first on the trip: a report ahead of your matatu, a long wait.
+  useKwameTripNudges(hazard);
   // One "You've arrived" screen per arrival, even if the arrival effect runs twice.
   const arrivalShownRef = useRef<string | null>(null);
 

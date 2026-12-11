@@ -1,6 +1,15 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
-import { ALL_SOURCES_ON, getAccountKwameSettings, saveAccountKwameSettings, type KwameSourceKey, type KwameSources } from "@/services/kwame";
+import {
+  ALL_PROACTIVE_ON,
+  ALL_SOURCES_ON,
+  getAccountKwameSettings,
+  saveAccountKwameSettings,
+  type KwameProactive,
+  type KwameProactiveKey,
+  type KwameSourceKey,
+  type KwameSources,
+} from "@/services/kwame";
 
 const SETTINGS_KEY = "navigo:kwame_settings";
 
@@ -15,6 +24,8 @@ export interface KwameSettings {
   dock:               boolean;
   /** What Kwame may use ("What Kwame knows"). Saved on the account, which the server enforces; the phone also keeps its position and calendar to itself when they're off. */
   sources:            KwameSources;
+  /** When Kwame may speak up first ("What Kwame knows"). Saved on the account; the server enforces briefing and commute, the app the trip nudges. */
+  proactive:          KwameProactive;
   /** The old Google voice name, sent until a voice of ours is chosen. */
   voiceName:          string;
   speakingRate:       number;
@@ -32,6 +43,7 @@ const DEFAULTS: KwameSettings = {
   bargeIn:            true,
   dock:               true,
   sources:            ALL_SOURCES_ON,
+  proactive:          ALL_PROACTIVE_ON,
   voiceName:          "en-US-Neural2-D",
   speakingRate:       1.05,
   pitch:              0.0,
@@ -53,6 +65,8 @@ interface KwameSettingsStore {
   set<K extends keyof KwameSettings>(key: K, value: KwameSettings[K]): Promise<void>;
   /** Switches one source on or off, here and on the account. */
   setSource(key: KwameSourceKey, on: boolean): Promise<void>;
+  /** Switches one kind of first word from Kwame on or off, here and on the account. */
+  setProactive(key: KwameProactiveKey, on: boolean): Promise<void>;
 }
 
 export const useKwameSettingsStore = create<KwameSettingsStore>((set, get) => ({
@@ -64,7 +78,7 @@ export const useKwameSettingsStore = create<KwameSettingsStore>((set, get) => ({
     try {
       const raw   = await AsyncStorage.getItem(SETTINGS_KEY);
       const saved = raw ? (JSON.parse(raw) as Partial<KwameSettings>) : {};
-      set({ settings: { ...DEFAULTS, ...saved, sources: { ...ALL_SOURCES_ON, ...(saved.sources ?? {}) } }, loaded: true });
+      set({ settings: { ...DEFAULTS, ...saved, sources: { ...ALL_SOURCES_ON, ...(saved.sources ?? {}) }, proactive: { ...ALL_PROACTIVE_ON, ...(saved.proactive ?? {}) } }, loaded: true });
     } catch {
       set({ loaded: true });
     }
@@ -74,7 +88,7 @@ export const useKwameSettingsStore = create<KwameSettingsStore>((set, get) => ({
     try {
       const account = await getAccountKwameSettings();
       if (!account) return;
-      const next = { ...get().settings, voice: account.voice ?? get().settings.voice, autoplayVoice: account.autoplay, sources: account.sources };
+      const next = { ...get().settings, voice: account.voice ?? get().settings.voice, autoplayVoice: account.autoplay, sources: account.sources, proactive: account.proactive };
       set({ settings: next });
       await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
     } catch {}
@@ -93,5 +107,12 @@ export const useKwameSettingsStore = create<KwameSettingsStore>((set, get) => ({
     set({ settings: next });
     await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
     await saveAccountKwameSettings({ sources: { [key]: on } });
+  },
+
+  async setProactive(key, on) {
+    const next = { ...get().settings, proactive: { ...get().settings.proactive, [key]: on } };
+    set({ settings: next });
+    await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+    await saveAccountKwameSettings({ proactive: { [key]: on } });
   },
 }));

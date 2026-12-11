@@ -23,7 +23,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
@@ -99,6 +99,14 @@ export default function KwameScreen() {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── Setup ──────────────────────────────────────────────────────────────────
+  // A push from Kwame (the morning briefing, a slow commute) opens its chat:
+  // /kwame?conversation=12. Again if another arrives while this screen is open.
+  const { conversation: linked } = useLocalSearchParams<{ conversation?: string }>();
+  useEffect(() => {
+    if (!linked) return;
+    useKwameStore.getState().open(String(linked)).then(() => useKwameStore.getState().refreshList()).catch(() => {});
+  }, [linked]);
+
   useEffect(() => {
     useKwameSettingsStore.getState().load().then(() => useKwameSettingsStore.getState().syncFromAccount());
     useKwameStore.getState().hydrate().then(() => useKwameStore.getState().refreshList());
