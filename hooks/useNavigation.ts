@@ -82,6 +82,8 @@ const INDOOR_ENTER_ACC_M = 32;
 const INDOOR_EXIT_ACC_M  = 22;
 /** Show the "I'm on board" button within this distance of the boarding stop (m). */
 const BOARD_PROXIMITY_M  = 120;
+/** "I got off" further than this from the planned stop: off early, replan from there. */
+const ALIGHT_AT_STOP_M   = 250;
 /** At most one reroute per this long: each one is a routing call (and TomTom for cars). */
 const REROUTE_MIN_INTERVAL_MS = 12_000;
 /** Heading samples against the route before "wrong way". More in a vehicle: its route bends at junctions. */
@@ -272,7 +274,8 @@ export function useNavigation() {
   const alightUndoRef = useRef<{ hwm: number; leg: number } | null>(null);
   const [phase, setPhase] = useState<NavPhase>("walk");
   const [phaseNotice, setPhaseNotice] = useState<PhaseNotice | null>(null);
-  const [canAlight, setCanAlight] = useState(false);
+  /** "I got off" on offer: at the planned stop, or before it ("Get off here"). */
+  const [canAlight, setCanAlight] = useState<false | "stop" | "early">(false);
   /** One buzz per alert, never two within 1.5 s (services/navAlerts). */
   const hapticGateRef = useRef(new HapticGate());
   /** The route's generation, in every cue's key: a new route says its own cues. */
@@ -455,6 +458,44 @@ export function useNavigation() {
       engineRef.current.restore(resume.highWaterMark, resume.engineStrikes);
     }
   }, [activeJourney, maxWalkMeters, updateRoute]);
+
+  /**
+   * A new route from where the rider is to the same destination, in the
+   * trip's own mode, keeping their choice (No tolls, Safest, Step-free…): a
+   * driver must not come back with a matatu trip. The toast says what
+   * happened (null: followed quietly, as for a passenger).
+   */
+  const replanFromHere = useCallback((toast: string | null) => {
+    const journey = useJourneyStore.getState().activeJourney;
+    const here = meSmoothRef.current;
+    if (!journey || !here) {
+      reroutingRef.current = false;
+      return;
+    }
+    reroutingRef.current = true;
+    lastRerouteAtRef.current = Date.now();
+    const fromLoc = {
+      ...journey.fromLoc,
+      id: "current_location", name: "Current Location",
+      lat: here.latitude,
+      lng: here.longitude,
+    };
+    const maxWalk = usePrefsStore.getState().prefs.maxWalkMeters;
+    RouteService.calculateJourney(fromLoc, journey.toLoc, maxWalk, journeyModeOf(journey.route))
+      .then((routes) => {
+        const next = pickReroute(routes, journey.route);
+        if (next && mountedRef.current) {
+          useJourneyStore.getState().updateRoute(next);
+          // No "Route recalculated": the new route's next cue says what to do.
+          if (toast) setToast({ text: toast, at: Date.now() });
+          stepIndexRef.current     = 0;
+          prevStepIndexRef.current = 0;
+          lastAnnouncedRef.current = "";
+        }
+      })
+      .catch(() => {})
+      .finally(() => { reroutingRef.current = false; });
+  }, []);
 
   /**
    * OS-level geofence backup for the alight moment: armed when a transit leg
@@ -800,8 +841,11 @@ const handleLocationUpdate = useCallback((loc: Location.LocationObject) => {
         });
         if (ev) applyPhaseEvent(ev, leg);
         syncPhase(tracker.phase);
-        // "I got off" within reach of the alight stop.
-        const alightable = tracker.phase === "ride" && legProf.kind === "transit" && toEnd <= 400;
+        // "I got off", anywhere on the ride: at the stop, or before it (then the
+        // rest of the way is planned again from there).
+        const alightable = tracker.phase === "ride" && legProf.kind === "transit"
+          ? (toEnd <= ALIGHT_AT_STOP_M ? "stop" : "early")
+          : false;
         setCanAlight((prev) => (prev === alightable ? prev : alightable));
       }
       const profile: LegProfile = phaseProfile(legProf, tracker.phase, tracker.inVehicleMotion);
@@ -823,39 +867,9 @@ const handleLocationUpdate = useCallback((loc: Location.LocationObject) => {
         } else if (!reroutingRef.current && Date.now() - lastRerouteAtRef.current >= REROUTE_MIN_INTERVAL_MS) {
           reroutingRef.current = true;
           lastRerouteAtRef.current = Date.now();
-          const journey = useJourneyStore.getState().activeJourney;
-          // Replan in the trip's own mode, keeping the user's choice (No tolls,
-          // Safest, Step-free…): a driver must not come back with a matatu trip.
-          const mode = journeyModeOf(journey?.route);
           const silent = profile.silentReroute;
-          NavMetrics.event("reroute", null, { stepIndex: result.stepIndex, mode, silent });
-          if (journey && meSmoothRef.current) {
-            const fromLoc = {
-              ...journey.fromLoc,
-              id: "current_location", name: "Current Location",
-              lat: meSmoothRef.current.latitude,
-              lng: meSmoothRef.current.longitude,
-            };
-            const maxWalk = usePrefsStore.getState().prefs.maxWalkMeters;
-            RouteService.calculateJourney(fromLoc, journey.toLoc, maxWalk, mode)
-              .then((routes) => {
-                const next = pickReroute(routes, journey.route);
-                if (next && mountedRef.current) {
-                  useJourneyStore.getState().updateRoute(next);
-                  // No "Route recalculated": the new route's next cue says
-                  // what to do, and a note on screen says what happened. A
-                  // passenger didn't choose the way: followed quietly.
-                  if (!silent) setToast({ text: "New route", at: Date.now() });
-                  stepIndexRef.current     = 0;
-                  prevStepIndexRef.current = 0;
-                  lastAnnouncedRef.current = "";
-                }
-              })
-              .catch(() => {})
-              .finally(() => { reroutingRef.current = false; });
-          } else {
-            reroutingRef.current = false;
-          }
+          NavMetrics.event("reroute", null, { stepIndex: result.stepIndex, mode: journeyModeOf(useJourneyStore.getState().activeJourney?.route), silent });
+          replanFromHere(silent ? null : "New route");
         }
         if (result.status === "off_route") result.status = "rerouting";
       }
@@ -1240,7 +1254,7 @@ const handleLocationUpdate = useCallback((loc: Location.LocationObject) => {
         }
       }
     }
-  }, [navHints, applyPhaseEvent, syncPhase, pushActivity]);
+  }, [navHints, applyPhaseEvent, syncPhase, pushActivity, replanFromHere]);
 
   useEffect(() => {
     const gpsOptions = isNavigating
@@ -1601,26 +1615,38 @@ const handleLocationUpdate = useCallback((loc: Location.LocationObject) => {
     }
   }, [syncPhase, pushActivity]);
 
-  /** "I got off": leave the ride's leg now (GPS stops lag behind the doors). */
+  /**
+   * "I got off": leave the ride's leg now (GPS stops lag behind the doors).
+   * Short of the planned stop (the rider changed their mind, the matatu
+   * turned off, traffic), the rest of the way is planned again from here.
+   */
   const alightTransit = useCallback(() => {
     const engine = engineRef.current;
     const leg = stepIndexRef.current;
     const seg = (useJourneyStore.getState().activeJourney?.route?.segments as any[] | undefined)?.[leg];
     if (!engine || legKind(seg?.mode) !== "transit") return;
+    const here = meSmoothRef.current;
+    const toStop = here && seg.to ? distM(here.latitude, here.longitude, seg.to.lat, seg.to.lng) : 0;
+    const early = toStop > ALIGHT_AT_STOP_M;
     engine.forceProgressTo((engine.steps[leg].routeOffset ?? engine.totalDistM) + 2);
     phaseRef.current.set("walk");
     syncPhase("walk");
     setCanAlight(false);
     setPhaseNotice(null);
-    NavMetrics.event("alight_manual");
+    NavMetrics.event(early ? "alight_early" : "alight_manual", null, { toStopM: Math.round(toStop) });
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    if (early) {
+      if (usePrefsStore.getState().prefs.navHints !== "off") VoiceGuide.announce("Off here. Finding the way from here.");
+      replanFromHere("Off here: new route from here");
+      return;
+    }
     if (usePrefsStore.getState().prefs.navHints !== "off") VoiceGuide.announce(`Off at ${seg.to?.name ?? "your stop"}.`);
     if (meSmoothRef.current) {
       const r = engine.update(meSmoothRef.current.longitude, meSmoothRef.current.latitude, meSmoothRef.current.speed ?? 0, leg);
       stepIndexRef.current = r.stepIndex;
       setNavState(r);
     }
-  }, [syncPhase]);
+  }, [syncPhase, replanFromHere]);
 
   /** "We're off": a boda or taxi passenger's ride has started. */
   const startRide = useCallback(() => {

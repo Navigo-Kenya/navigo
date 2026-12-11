@@ -5,10 +5,12 @@ import {
   modelScaleAt,
   modelYaw,
   modelsFor,
+  steadyZoom,
   sunAt,
   trainCars,
   trainConsist,
   vehicleFor,
+  vehicleHeading,
 } from "../nav3d";
 
 const NAIROBI = { lat: -1.2864, lng: 36.8172 };
@@ -117,5 +119,26 @@ describe("train cars along the line", () => {
   it("turns the second commuter car round", () => {
     const cars = trainCars(line, user, trainConsist("NCR-SYO"), 15);
     expect(cars.map((c) => c.flip)).toEqual([false, true]);
+  });
+});
+
+describe("the follow camera, steady (TestFlight)", () => {
+  it("holds its zoom through small changes of speed, then moves in quarter steps", () => {
+    expect(steadyZoom(17.75, 17.6)).toBe(17.75);
+    expect(steadyZoom(17.75, 17.95)).toBe(17.75);
+    expect(steadyZoom(17.75, 17.3)).toBe(17.25);
+    expect(steadyZoom(NaN, 17.13)).toBe(17.25);
+  });
+
+  it("faces a vehicle where it goes, never where the phone points", () => {
+    const base = { last: 90 };
+    expect(vehicleHeading({ ...base, routeBearing: 10, distanceFromRouteM: 8, gpsCourse: 200, speedMps: 10 })).toBe(10);
+    // Off the line (GPS drift between buildings): the course while moving…
+    expect(vehicleHeading({ ...base, routeBearing: 10, distanceFromRouteM: 60, gpsCourse: 200, speedMps: 10 })).toBe(200);
+    // …and where it last faced when stopped or the course is unknown.
+    expect(vehicleHeading({ ...base, routeBearing: 10, distanceFromRouteM: 60, gpsCourse: 200, speedMps: 0.5 })).toBe(90);
+    expect(vehicleHeading({ ...base, gpsCourse: -1, speedMps: 10 })).toBe(90);
+    // Due north on the line is a bearing, not "unknown".
+    expect(vehicleHeading({ ...base, routeBearing: 0, distanceFromRouteM: 3 })).toBe(0);
   });
 });

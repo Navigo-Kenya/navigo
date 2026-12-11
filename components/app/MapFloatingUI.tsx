@@ -170,7 +170,8 @@ export interface MapFloatingUIProps {
   waitInfo?: { line: string | null; stop: string | null; next: string | null; mode: string } | null;
   /** Waiting for a boda or taxi: where to, and the usual fare. */
   pickupInfo?: { destination: string | null; fare: string | null } | null;
-  canAlight?: boolean;
+  /** "I got off" at the planned stop, or "Get off here" before it. */
+  canAlight?: false | "stop" | "early";
   onAlight?: () => void;
   onStartRide?: () => void;
   walkDestination: string | null;
@@ -260,7 +261,7 @@ export default function MapFloatingUI({
 
   // One action at a time at the bottom: board, get off, or start the ride.
   const phaseAction = canAlight && onAlight
-    ? { label: "I got off", icon: "log-out", onPress: onAlight }
+    ? { label: canAlight === "early" ? "Get off here" : "I got off", icon: "log-out", onPress: onAlight }
     : canBoardTransit || waitingForBus
     ? { label: "I'm on board", icon: "checkmark-circle", onPress: onBoardTransit }
     : phase === "pickup" && onStartRide

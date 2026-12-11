@@ -99,6 +99,8 @@ import {
   cameraFor,
   isRailMode,
   modelScaleArr,
+  steadyZoom,
+  vehicleHeading,
   modelYaw,
   modelsFor,
   trainCars,
@@ -489,7 +491,7 @@ export default function MapScreen() {
   const nativeFollowActive = nativeFollowPref && isNavigationMode && followMe;
 
   // Flat overview pulls back to zoom 15.5 automatically
-  const followZoom = useMemo(() => {
+  const targetZoom = useMemo(() => {
     if (!headingUp) return 15.5;
     const kph = (me?.speed ?? 0) * 3.6;
     if (navCamera) return navCamera.zoom(kph);
@@ -498,6 +500,13 @@ export default function MapScreen() {
     }
     return kph < 5 ? 19.2 : kph < 30 ? 19.2 - ((kph - 5) / 25) * 1.2 : 18.0;
   }, [headingUp, me?.speed, isVehicleMode, navCamera]);
+  // The zoom the camera follows at: steady through a matatu's stop-and-go
+  // (TestFlight: the camera "bugging"), so it only moves for a real change.
+  const followZoomRef = useRef(targetZoom);
+  followZoomRef.current = steadyZoom(followZoomRef.current, targetZoom);
+  const followZoom = followZoomRef.current;
+  /** Where a flight back to the rider lands: right where the follow camera takes over (no second move). */
+  const followTargetRef = useRef({ heading: 0, pitch: 0, zoomUp: 17.2 });
 
   // Flat overview drops pitch to 0 automatically
   const followPitch = headingUp ? (navCamera?.pitch ?? (isVehicleMode ? 65 : 55)) : 0;
@@ -531,13 +540,33 @@ export default function MapScreen() {
     });
   }, []);
 
-  // Puck heading: Route bearing ONLY when snapped AND in a fast-moving vehicle.
-  // Walking must use the realtime device compass for true FPV.
+  // Puck heading, which the camera follows and the vehicle faces. On foot:
+  // the compass, for true FPV. In a vehicle: where it's going (TestFlight:
+  // the camera spun with the phone in a matatu): the route's bearing when
+  // on the line, else the GPS course while moving, else where it last faced.
+  // Never the compass: a phone in a passenger's hand points anywhere.
+  const vehicleHeadingRef = useRef<number | null>(null);
   const puckHeading = useMemo(() => {
-    if (isVehicleMode && navState && navState.distanceFromRouteM < 25 && navState.routeBearing > 0)
-      return navState.routeBearing;
-    return beamHeading; 
-  }, [isVehicleMode, navState, beamHeading]);
+    if (!isVehicleMode) {
+      vehicleHeadingRef.current = null;
+      return beamHeading;
+    }
+    const h = vehicleHeading({
+      routeBearing: navState?.routeBearing,
+      distanceFromRouteM: navState?.distanceFromRouteM,
+      gpsCourse: me?.heading,
+      speedMps: me?.speed,
+      last: vehicleHeadingRef.current ?? beamHeading,
+    });
+    vehicleHeadingRef.current = h;
+    return h;
+  }, [isVehicleMode, navState?.routeBearing, navState?.distanceFromRouteM, me?.heading, me?.speed, beamHeading]);
+  followTargetRef.current = {
+    heading: puckHeading,
+    pitch: navCamera?.pitch ?? (isVehicleMode ? 65 : 45),
+    // The heading-up zoom, also while the overview is showing (for the toggle back).
+    zoomUp: Math.round((navCamera?.zoom((me?.speed ?? 0) * 3.6) ?? 17.2) * 4) / 4,
+  };
 
   const meRef = useRef(me);
   useEffect(() => { meRef.current = me; }, [me]);
@@ -1133,9 +1162,9 @@ export default function MapScreen() {
         isProgrammaticFlightRef.current = true;
         isUserGesturingRef.current = false;
 
-        const startZoom  = isVehicleModeRef.current ? 17.2 : 19.2;
-        const startPitch = isVehicleModeRef.current ? 65 : 45;
-        const startHdg = useHeadingStore.getState().heading || 0;
+        const startZoom  = isVehicleModeRef.current ? followTargetRef.current.zoomUp : 19.2;
+        const startPitch = isVehicleModeRef.current ? followTargetRef.current.pitch : 45;
+        const startHdg = isVehicleModeRef.current ? followTargetRef.current.heading : (useHeadingStore.getState().heading || 0);
         lastSentHdgRef.current = startHdg;
         flightCamRef.current = { zoom: startZoom, pitch: startPitch, at: Date.now() };
 
@@ -1204,9 +1233,10 @@ export default function MapScreen() {
         isProgrammaticFlightRef.current = true;
         isUserGesturingRef.current = false;
 
-        const targetPitch = !headingUpRef.current ? 0 : (isVehicleModeRef.current ? 65 : 45);
-        const targetZoom  = !headingUpRef.current ? 15.5 : (isVehicleModeRef.current ? 17.2 : 19.2);
-        const targetHdg   = headingUpRef.current ? (useHeadingStore.getState().heading || 0) : 0;
+        const targetPitch = !headingUpRef.current ? 0 : (isVehicleModeRef.current ? followTargetRef.current.pitch : 45);
+        const targetZoom  = !headingUpRef.current ? 15.5 : (isVehicleModeRef.current ? followTargetRef.current.zoomUp : 19.2);
+        const targetHdg   = !headingUpRef.current ? 0
+          : isVehicleModeRef.current ? followTargetRef.current.heading : (useHeadingStore.getState().heading || 0);
         
         flightCamRef.current = { zoom: targetZoom, pitch: targetPitch, at: Date.now() };
 
@@ -1232,9 +1262,10 @@ export default function MapScreen() {
       isProgrammaticFlightRef.current = true;
       isUserGesturingRef.current = false;
 
-      const targetPitch = next ? (isVehicleModeRef.current ? 65 : 45) : 0;
-      const targetZoom  = next ? (isVehicleModeRef.current ? 17.2 : 19.2) : 15.5;
-      const targetHdg   = next ? (useHeadingStore.getState().heading || 0) : 0;
+      const vehicle     = isVehicleModeRef.current;
+      const targetPitch = next ? (vehicle ? followTargetRef.current.pitch : 45) : 0;
+      const targetZoom  = next ? (vehicle ? followTargetRef.current.zoomUp : 19.2) : 15.5;
+      const targetHdg   = next ? (vehicle ? followTargetRef.current.heading : (useHeadingStore.getState().heading || 0)) : 0;
 
       flightCamRef.current = { zoom: targetZoom, pitch: targetPitch, at: Date.now() };
 
@@ -1569,13 +1600,18 @@ export default function MapScreen() {
     () => (activeSegIdx < 0 ? null : transitLegs.find((l) => Number(l.id.split("-")[1]) === activeSegIdx) ?? null),
     [transitLegs, activeSegIdx]
   );
-  // The ride being taken: this leg, or, boarded at an earlier stage, the next one.
-  const rideLeg = useMemo(
-    () => navLeg ?? (phase === "ride"
-      ? transitLegs.find((l) => Number(l.id.split("-")[1]) > activeSegIdx) ?? null
-      : null),
-    [navLeg, phase, transitLegs, activeSegIdx]
-  );
+  // The ride being taken: this leg, or, boarded at an earlier stage, the next
+  // one, or still aboard past its end, the last one. Never none while riding:
+  // a guessed vehicle might not be one the journey loaded, and then nothing
+  // is drawn (TestFlight: the model disappearing).
+  const rideLeg = useMemo(() => {
+    if (navLeg) return navLeg;
+    if (!isVehicleMode) return null;
+    const idx = (l: { id: string }) => Number(l.id.split("-")[1]);
+    return transitLegs.find((l) => idx(l) > activeSegIdx)
+      ?? [...transitLegs].reverse().find((l) => idx(l) < activeSegIdx)
+      ?? null;
+  }, [navLeg, isVehicleMode, transitLegs, activeSegIdx]);
   const navMode = isNavigationMode
     ? (isVehicleMode ? (rideLeg?.mode ?? navState?.currentSegmentMode ?? "BUS") : "WALK")
     : null;
@@ -1607,7 +1643,12 @@ export default function MapScreen() {
     return () => clearTimeout(id);
   }, [navModel]);
   // Every model the journey can need, registered while navigating only.
-  const journeyModels = useMemo(() => (isNavigationMode ? modelsFor(transitLegs) : []), [isNavigationMode, transitLegs]);
+  // (The model drawn now is always among them, whatever the legs say.)
+  const journeyModels = useMemo(() => {
+    if (!isNavigationMode) return [];
+    const all = modelsFor(transitLegs);
+    return navModel && !all.includes(navModel) ? [...all, navModel] : all;
+  }, [isNavigationMode, transitLegs, navModel]);
   // Copied to local files first (see useModelUris): Mapbox gets file:// URLs.
   const journeyModelUris = useModelUris(journeyModels);
 
@@ -1631,8 +1672,17 @@ export default function MapScreen() {
   const mapIsDark = !standardStyle || lightPreset === "night";
   const emissive = EMISSIVE[standardStyle ? lightPreset : "night"];
 
+  // Where the vehicle was last drawn: a fix that drops out for a moment
+  // (a tunnel, a GPS restart) keeps it there instead of removing it.
+  const lastModelAtRef = useRef<{ lat: number; lng: number } | null>(null);
+  if (!isNavigationMode) lastModelAtRef.current = null;
+  else if (meLat != null && meLng != null) lastModelAtRef.current = { lat: meLat, lng: meLng };
+  const modelLat = lastModelAtRef.current?.lat ?? null;
+  const modelLng = lastModelAtRef.current?.lng ?? null;
+
   const navModelsGeoJson = useMemo(() => {
-    if (!isNavigationMode || meLat == null || meLng == null || !navModel) return null;
+    if (!isNavigationMode || modelLat == null || modelLng == null || !navModel) return null;
+    const meLat = modelLat, meLng = modelLng;
 
     // A train is drawn car by car along its line, so it bends through curves.
     if (isRailMode(navMode) && rideLeg) {
@@ -1649,16 +1699,17 @@ export default function MapScreen() {
 
     // Vehicles face their course over ground (the route bearing when snapped);
     // the walking marker points where the phone points (the compass).
-    const heading = navModel === "puck" ? beamHeading : (me?.heading ?? 0);
+    // (The vehicle faces the same way the camera follows, so it never looks
+    // sideways or backwards on screen.)
     const at = (model: string) => ({
       type: "Feature",
       geometry: { type: "Point", coordinates: [meLng, meLat] },
-      properties: { model, modelRot: [MODEL_TILT_X, 0, modelYaw(model === "puck" ? beamHeading : heading)] },
+      properties: { model, modelRot: [MODEL_TILT_X, 0, modelYaw(model === "puck" ? beamHeading : puckHeading)] },
     });
     // While crossfading, the model going away stays drawn until it has faded.
     const features = fadeFrom && fadeFrom !== navModel ? [at(fadeFrom), at(navModel)] : [at(navModel)];
     return { type: "FeatureCollection", features } as GeoJSON.FeatureCollection;
-  }, [meLat, meLng, me?.heading, beamHeading, isNavigationMode, navModel, navMode, rideLeg, followZoom, fadeFrom]);
+  }, [modelLat, modelLng, puckHeading, beamHeading, isNavigationMode, navModel, navMode, rideLeg, followZoom, fadeFrom]);
 
   // Home, Work, your stage, your last places: one tap from the map.
   const shortcutChips = useMemo<MapShortcutChip[]>(() => {
@@ -1790,7 +1841,7 @@ export default function MapScreen() {
                         modelScale: modelScaleArr(m, modelZoom),
                         modelRotation: ["get", "modelRot"],
                         // The current model shows; the others fade out (boarding, getting off).
-                        modelOpacity: liveModels.has(m) ? 1 : 0,
+                        modelOpacity: liveModels.has(m) && journeyModelUris[m] ? 1 : 0,
                         modelOpacityTransition: { duration: 600, delay: 0 },
                         modelCastShadows: true,
                         modelReceiveShadows: true,
@@ -2046,7 +2097,7 @@ export default function MapScreen() {
         toast={isNavigationMode ? toast : null}
         waitInfo={waitInfo}
         pickupInfo={pickupInfo}
-        canAlight={canAlight && isNavigationMode}
+        canAlight={isNavigationMode ? canAlight : false}
         onAlight={alightTransit}
         onStartRide={startRide}
         destinationName={activeJourney?.toLoc?.name ?? null}
