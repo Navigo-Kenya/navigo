@@ -63,8 +63,17 @@ const EARTH_R_M          = 6_371_000;
 const OFF_ROUTE_THRESH_M = 45;
 /** How many consecutive strikes before we declare off-route. */
 const OFF_ROUTE_STRIKES  = 3;
-/** Within this many metres of the final coordinate = arrived. */
-const ARRIVE_M           = 5;
+/** This close to the destination (the GPS fix itself, not the progress along the line): arrived at once. */
+const ARRIVE_M           = 8;
+/**
+ * Within this, arrived when two fixes in a row agree and the line's end has
+ * been reached. Progress alone never ends a trip: dead reckoning, "I got off"
+ * and a projection onto a later stretch of the line all move it forward while
+ * the rider may still be streets away (TestFlight: trips ending early).
+ */
+const ARRIVE_NEAR_M      = 25;
+/** Fixes in a row within ARRIVE_NEAR_M before arriving. */
+const ARRIVE_CONFIRM     = 2;
 /** Fallback walking speed when GPS speed is unreliable (m/s). */
 const WALK_SPEED_MPS     = 1.4;
 /** GPS speed below which we use the fallback (m/s). */
@@ -175,6 +184,8 @@ export class NavigationEngine {
   private offRouteStrikes = 0;
   /** The furthest distanceAlongRoute we've ever confirmed. Prevents backward snap. */
   private highWaterMark = 0;
+  /** Fixes in a row that looked like arrival (ARRIVE_NEAR_M). */
+  private arriveHits = 0;
   /** Persisted approach phase — guards against flip-flopping at threshold boundaries. */
   private _approachPhase: ApproachPhase = null;
 
@@ -454,7 +465,9 @@ export class NavigationEngine {
 
     // ── 7. Arrival ────────────────────────────────────────────────────────
     const distToEnd = haversineM(pt, this.coords[this.coords.length - 1]);
-    const arrived   = distToEnd <= ARRIVE_M || remainingDistanceM <= ARRIVE_M;
+    const nearEnd   = distToEnd <= ARRIVE_NEAR_M && remainingDistanceM <= ARRIVE_NEAR_M;
+    this.arriveHits = nearEnd ? this.arriveHits + 1 : 0;
+    const arrived   = distToEnd <= ARRIVE_M || this.arriveHits >= ARRIVE_CONFIRM;
 
     // ── 8. Transit stop tracking ───────────────────────────────────────────
     let stopsRemaining:  number | null = null;
@@ -489,6 +502,7 @@ export class NavigationEngine {
   /** Reset progress (call when rerouting or restarting navigation). */
   resetProgress() {
     this.highWaterMark   = 0;
+    this.arriveHits      = 0;
     this.offRouteStrikes = 0;
     this._approachPhase  = null;
   }

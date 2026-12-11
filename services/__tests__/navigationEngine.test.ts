@@ -62,7 +62,36 @@ describe("NavigationEngine — arrival", () => {
     expect(ticks.some((t) => t.result.status === "arrived")).toBe(false);
   });
 
-  it("arrives within the 5 m radius of the final coordinate", () => {
+  it("never arrives on progress alone while the rider is still away (TestFlight)", () => {
+    const j = standardJourney();
+    // Dead reckoning (GPS lost in a building) runs progress to the end…
+    const lost = new NavigationEngine(j.coords, j.steps);
+    replay(lost, marchTrace(START, 0, 2500, 25, 1.4));
+    lost.deadReckon(1.4, 600);
+    // …while the fixes, when they come back, are still 300 m short.
+    const back = replay(lost, marchTrace(START, 2500, 2500, 25, 1.4).concat(marchTrace(START, 2500, 2500, 25, 1.4)));
+    expect(back.some((t) => t.result.status === "arrived")).toBe(false);
+
+    // "I got off" on a journey whose end is the stop, 400 m before it.
+    const off = new NavigationEngine(j.coords, j.steps);
+    replay(off, marchTrace(START, 0, 2400, 25, 8));
+    off.forceProgressTo(2800);
+    const after = replay(off, marchTrace(START, 2400, 2425, 25, 1.4));
+    expect(after.some((t) => t.result.status === "arrived")).toBe(false);
+  });
+
+  it("arrives near the end after two fixes in a row agree", () => {
+    const j = standardJourney();
+    const engine = new NavigationEngine(j.coords, j.steps);
+    // The last fix of the walk is 25 m short: near, but one fix isn't enough…
+    const walk = replay(engine, marchTrace(START, 0, 2775, 25, 1.4));
+    expect(walk[walk.length - 1].result.status).not.toBe("arrived");
+    // …the next, 15 m short (the door is across the yard), agrees.
+    const [door] = replay(engine, marchTrace(START, 2785, 2785, 25, 0.3));
+    expect(door.result.status).toBe("arrived");
+  });
+
+  it("arrives within the 8 m radius of the final coordinate", () => {
     const j = standardJourney();
     const engine = new NavigationEngine(j.coords, j.steps);
     const ticks = replay(engine, marchTrace(START, 0, 2800, 25, 1.4));

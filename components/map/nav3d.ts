@@ -141,7 +141,7 @@ function cameraForModel(model: VehicleModel): CameraProfile {
     case "puck":
       return { pitch: 55, paddingBottom: 220, zoom: (k) => lerpBy(k, [[5, 19.0], [15, 18.3]]) };
     case "bicycle":
-      return { pitch: 60, paddingBottom: 240, zoom: (k) => lerpBy(k, [[5, 18.2], [30, 17.2]]) };
+      return { pitch: 64, paddingBottom: 280, zoom: (k) => lerpBy(k, [[5, 18.6], [30, 17.7]]) };
     case "train_sgr_loco": case "train_sgr_coach": case "train_commuter":
       return { pitch: 55, paddingBottom: 300, zoom: (k) => lerpBy(k, [[5, 15.8], [60, 15.0], [120, 14.2]]) };
     case "ferry":
@@ -149,8 +149,40 @@ function cameraForModel(model: VehicleModel): CameraProfile {
     case "plane":
       return { pitch: 40, paddingBottom: 200, zoom: (k) => lerpBy(k, [[200, 9], [800, 7]]) };
     default:                                   // matatu, bus, car, boda
-      return { pitch: 64, paddingBottom: 260, zoom: (k) => lerpBy(k, [[5, 17.2], [30, 16.4], [80, 15.5]]) };
+      // A chase view: close behind the vehicle and low, so it's the vehicle
+      // you see, with the road opening ahead of it (TestFlight: the camera
+      // sat too high and far for the vehicle to read).
+      return { pitch: 68, paddingBottom: 300, zoom: (k) => lerpBy(k, [[5, 17.8], [30, 17.1], [80, 16.2]]) };
   }
+}
+
+/**
+ * The zoom the camera follows at, from the one the speed asks for: kept
+ * until the ask has moved by more than a third of a zoom level, then moved in
+ * quarter steps. A matatu's stop-and-go no longer pumps the camera.
+ */
+export function steadyZoom(current: number, target: number): number {
+  if (!Number.isFinite(current)) return Math.round(target * 4) / 4;
+  return Math.abs(target - current) < 0.35 ? current : Math.round(target * 4) / 4;
+}
+
+/**
+ * Where a vehicle faces, for the camera and the model alike: the route's
+ * bearing when on the line, else the GPS course while it moves, else where
+ * it last faced. Never the compass: a passenger's phone points anywhere.
+ */
+export function vehicleHeading(p: {
+  routeBearing?: number | null;
+  distanceFromRouteM?: number | null;
+  gpsCourse?: number | null;
+  speedMps?: number | null;
+  last: number;
+}): number {
+  if (p.routeBearing != null && Number.isFinite(p.routeBearing) && p.distanceFromRouteM != null && p.distanceFromRouteM < 25) {
+    return p.routeBearing;
+  }
+  if (p.gpsCourse != null && p.gpsCourse >= 0 && (p.speedMps ?? 0) > 2) return p.gpsCourse;
+  return p.last;
 }
 
 // ── Train cars along the line ────────────────────────────────────────────
