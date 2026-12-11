@@ -1,8 +1,10 @@
 // app/journey-complete.tsx
 //
-// "You've arrived": the screen after a journey, as ride apps end a trip. The
-// arrival (where, when, how long), the journey as it went (walk → 46 → walk),
-// then a rating; once rated, what was paid and what stood out. One tap sends it.
+// The trip's summary, as ride apps end a trip: arrived, or ended by the rider
+// on the way. Where and when (start → end, how long against the plan, how
+// far), the way they went on a map, the journey as it went (walk → 46 →
+// walk), then a rating; once rated, what was paid and what stood out. One tap
+// sends it, to the feedback and to the trip in "My trips".
 //
 // Safe by construction: it reads a snapshot taken at arrival
 // (store/postJourneyStore, utils/journeySummary), never the live journey,
@@ -12,7 +14,7 @@
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, ScrollView, StyleSheet, Text, View, useColorScheme } from "react-native";
+import { BackHandler, Image, ScrollView, StyleSheet, Text, View, useColorScheme, useWindowDimensions } from "react-native";
 import Animated, {
   FadeIn,
   FadeInDown,
@@ -28,6 +30,8 @@ import { Icon, type IconName } from "@/components/icons/Icon";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { FeedbackService } from "@/services/feedback";
 import { maybeAskForReview } from "@/services/storeReview";
+import { TripsService } from "@/services/trips";
+import { tripMapUrl } from "@/utils/staticMap";
 import { usePostJourneyStore } from "@/store/postJourneyStore";
 import type { FinishedJourney, FinishedLeg } from "@/utils/journeySummary";
 
@@ -90,7 +94,8 @@ const km = (m: number) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1
 export default function JourneyComplete() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const C = palette(useColorScheme() === "dark");
+  const dark = useColorScheme() === "dark";
+  const C = palette(dark);
 
   // The snapshot, read once: the store is cleared on the way out.
   const [f] = useState<FinishedJourney | null>(() => usePostJourneyStore.getState().finished);
@@ -148,6 +153,9 @@ export default function JourneyComplete() {
       to_name: f.toName,
       route_summary: f.summary,
     }).catch(() => {}); // never holds the screen up
+    if (f.trip) {
+      TripsService.rateJustFinished(f.trip.client_id, { rating: rating || null, ...(paid !== null ? { fare_amount: paid } : {}) }).catch(() => {});
+    }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     setThanks(true);
     timers.current.push(setTimeout(() => close("sent"), 1400));
@@ -156,9 +164,14 @@ export default function JourneyComplete() {
   if (!f) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
 
   const rated = rating > 0;
+  const ended = f.status === "ended";
+  const took = f.minutes
+    ? `${f.minutes} min${f.plannedMinutes && Math.abs(f.minutes - f.plannedMinutes) >= 2 ? ` (planned ${f.plannedMinutes})` : ""}`
+    : null;
+  const span = f.startedAt ? `${clock(f.startedAt)} → ${clock(f.arrivedAt)}` : clock(f.arrivedAt);
+  const far = f.travelledM ?? f.distanceM;
   const tagSet = f.transit ? (rating >= 4 ? RIDE_GOOD : RIDE_BAD) : (rating >= 4 ? WALK_GOOD : WALK_BAD);
-  const meta = [clock(f.arrivedAt), f.minutes ? `${f.minutes} min door to door` : null, f.distanceM ? km(f.distanceM) : null]
-    .filter(Boolean).join("  ·  ");
+  const meta = [span, took, far ? km(far) : null].filter(Boolean).join("  ·  ");
 
   if (thanks) {
     return (
@@ -196,13 +209,16 @@ export default function JourneyComplete() {
 
         {/* Arrival */}
         <Animated.View entering={FadeInDown.duration(320)} style={st.hero}>
-          <Animated.View entering={ZoomIn.delay(80).springify().damping(12)} style={[st.check, { backgroundColor: "rgba(22,163,74,0.12)" }]}>
-            <Icon name="checkmark" size={30} color={GREEN} />
+          <Animated.View entering={ZoomIn.delay(80).springify().damping(12)} style={[st.check, { backgroundColor: ended ? "rgba(255,111,0,0.12)" : "rgba(22,163,74,0.12)" }]}>
+            <Icon name={ended ? "flag" : "checkmark"} size={30} color={ended ? ORANGE : GREEN} />
           </Animated.View>
-          <Text style={[st.kicker, { color: GREEN }]}>You&apos;ve arrived</Text>
+          <Text style={[st.kicker, { color: ended ? ORANGE : GREEN }]}>{ended ? "Trip ended" : "You've arrived"}</Text>
           <Text style={[st.dest, { color: C.text }]} numberOfLines={2}>{f.toName}</Text>
           {!!meta && <Text style={[st.meta, { color: C.sub }]}>{meta}</Text>}
         </Animated.View>
+
+        {/* The way they went */}
+        {f.path.length >= 2 && <TripMap path={f.path} dark={dark} C={C} />}
 
         {/* The journey as it went */}
         {f.legs.length > 0 && (
@@ -315,6 +331,20 @@ export default function JourneyComplete() {
   );
 }
 
+/** The way the rider went, on a small map (a static image: nothing live to load). */
+function TripMap({ path, dark, C }: { path: [number, number][]; dark: boolean; C: Palette }) {
+  const { width } = useWindowDimensions();
+  const w = Math.max(200, width - 40);
+  const h = Math.round(w * 0.5);
+  const uri = tripMapUrl(path, { width: w, height: h, dark });
+  if (!uri) return null;
+  return (
+    <Animated.View entering={FadeInDown.delay(60).duration(320)} style={[st.mapWrap, { backgroundColor: C.card, height: h }]}>
+      <Image source={{ uri }} style={{ width: w, height: h }} accessibilityLabel="The way you went" />
+    </Animated.View>
+  );
+}
+
 function LegPill({ leg, C }: { leg: FinishedLeg; C: Palette }) {
   const ride = !!leg.line || !["WALK", "BICYCLE", "CAR", "MOTORBIKE"].includes(leg.mode);
   return (
@@ -383,6 +413,7 @@ const st = StyleSheet.create({
   meta: { fontSize: 14, textAlign: "center" },
 
   card: { borderRadius: 18, padding: 16, marginBottom: 18, gap: 12 },
+  mapWrap: { borderRadius: 18, overflow: "hidden", marginBottom: 14 },
   legs: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", rowGap: 10 },
   legWrap: { flexDirection: "row", alignItems: "center", gap: 6, marginRight: 6 },
   leg: { flexDirection: "row", alignItems: "center", gap: 6 },

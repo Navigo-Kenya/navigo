@@ -11,6 +11,7 @@ import { useNetworkStore } from "@/store/networkStore";
 import { TraceRecorder } from "@/services/traceRecorder";
 import { NavMetrics } from "@/services/navMetrics";
 import { armAlightGeofence, disarmAlightGeofence, type AlightRegion } from "@/services/alightGeofence";
+import { TripPath } from "@/utils/tripPath";
 import { requestBackgroundPermission, startBackgroundTracking, stopBackgroundTracking } from "@/services/backgroundLocation";
 import { navSession } from "@/store/navSessionStore";
 import { askForNotifications, clearTripAlert, setTripActive, showTripAlert } from "@/services/notifications";
@@ -768,6 +769,8 @@ const handleLocationUpdate = useCallback((loc: Location.LocationObject) => {
     if (engineResult) NavMetrics.tick(snappedToRouteRef.current);
 
     const finalLocation = { latitude: displayLat, longitude: displayLng, heading, speed };
+    // The way the rider really goes (the raw fix, not the one snapped to the line), for the trip's summary.
+    if (inTransitTrip) TripPath.add(loc.coords.latitude, loc.coords.longitude, loc.coords.accuracy);
     // While navigating, the JS glide loop owns setLocation — unless native
     // follow is on, where Mapbox's CustomLocationProvider interpolates the
     // puck natively and 1 Hz snapped fixes are all it needs.
@@ -1420,6 +1423,8 @@ const handleLocationUpdate = useCallback((loc: Location.LocationObject) => {
 
   const startNavigation = useCallback(() => {
     if (activeJourney) {
+      // A new trip (not navigation started again on the same one): a new way.
+      if (useJourneyStore.getState().startedAt === null) TripPath.reset();
       setTripStatus("IN_TRANSIT");
 
       backwardsMRef.current        = 0;

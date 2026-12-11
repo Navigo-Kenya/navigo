@@ -351,6 +351,7 @@ export default function Profile() {
       </Section>
 
       <Section title="YOUR PLACES" C={C}>
+        <Row C={C} icon="map" title="My trips" value="Where you've been" onPress={() => router.push("/(account)/trips" as any)} />
         <Row C={C} icon="home" title="Home" value={home?.name ?? "Set"} onPress={() => router.push({ pathname: "/(account)/pick-place", params: { pin: "home" } } as any)} />
         <Row C={C} icon="business" title="Work" value={work?.name ?? "Set"} onPress={() => router.push({ pathname: "/(account)/pick-place", params: { pin: "work" } } as any)} />
         <Row C={C} icon="bookmark" title="Saved places" value={savedCount ? String(savedCount) : "None yet"} onPress={() => router.push("/(account)/saved-places" as any)} />

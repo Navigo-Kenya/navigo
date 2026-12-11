@@ -51,7 +51,9 @@ import ARWalkView                from "@/components/ar/ARWalkView";
 
 import { useNavigation }       from "@/hooks/useNavigation";
 import { usePostJourneyStore } from "@/store/postJourneyStore";
-import { summarizeJourney }    from "@/utils/journeySummary";
+import { summarizeJourney, type FinishedJourney } from "@/utils/journeySummary";
+import { TripPath }            from "@/utils/tripPath";
+import { TripsService }        from "@/services/trips";
 import { useMapCamera }        from "@/hooks/useMapCamera";
 import { useRouteOverlay }     from "@/hooks/useRouteOverlay";
 import { useHeadingTracker }   from "@/hooks/useHeadingTracker";
@@ -1081,6 +1083,42 @@ export default function MapScreen() {
     setSelectedIntermStop(null);
   }, [stopNavigation, clearJourney, cancelFlyThrough]);
 
+  /**
+   * The trip ends, arrived or ended by the rider: the snapshot for the
+   * summary (utils/journeySummary), and the trip for "My trips", sent now or
+   * kept until it can be (services/trips). Signed out, nothing is sent.
+   */
+  const finishTrip = useCallback((status: "arrived" | "ended"): FinishedJourney | null => {
+    const { activeJourney: j, startedAt } = useJourneyStore.getState();
+    const finished = summarizeJourney(j, startedAt, Date.now(), { status, path: TripPath.peek() });
+    if (finished?.trip && useAuthStore.getState().isAuthenticated) TripsService.record(finished.trip).catch(() => {});
+    return finished;
+  }, []);
+
+  /**
+   * Navigation stopped by hand before arriving (End Navigation, or ✕): a trip
+   * that went somewhere is kept and summed up, like an arrival. Starting again
+   * afterwards is a new trip.
+   */
+  const endTripByHand = useCallback(() => {
+    const { tripStatus: status, startedAt } = useJourneyStore.getState();
+    if (status === "ARRIVED" || status === "IDLE" || startedAt === null) return;
+    const finished = finishTrip("ended");
+    useJourneyStore.setState({ startedAt: null });
+    if (!finished?.trip) return; // too short to keep or show
+    usePostJourneyStore.getState().setFinished(finished);
+    setTimeout(() => {
+      if (arrivalShownRef.current === finished.key) return;
+      arrivalShownRef.current = finished.key;
+      router.push("/journey-complete");
+    }, 700);
+  }, [finishTrip, router]);
+
+  const handleCloseJourney = useCallback(() => {
+    endTripByHand();
+    handleClearJourney();
+  }, [endTripByHand, handleClearJourney]);
+
   // ── ARRIVAL SEQUENCE ──
   // 1. Snapshot the journey (utils/journeySummary): the "You've arrived" screen
   //    must never read the live store, which is cleared underneath it.
@@ -1090,8 +1128,7 @@ export default function MapScreen() {
   useEffect(() => {
     if (tripStatus !== "ARRIVED") return;
 
-    const { activeJourney: j, startedAt } = useJourneyStore.getState();
-    const finished = summarizeJourney(j, startedAt);
+    const finished = finishTrip("arrived");
     if (finished) usePostJourneyStore.getState().setFinished(finished);
 
     const tEnd  = setTimeout(() => { handleClearJourney(); }, 600);
@@ -1101,7 +1138,7 @@ export default function MapScreen() {
       router.push("/journey-complete");
     }, 1200);
     return () => { clearTimeout(tEnd); clearTimeout(tPost); };
-  }, [tripStatus, handleClearJourney, router]);
+  }, [tripStatus, handleClearJourney, finishTrip, router]);
 
   const handleSelectStop = useCallback((s: Stop) => {
     stopNavigation();
@@ -1182,6 +1219,7 @@ export default function MapScreen() {
       }
     } else {
       isFlatOverviewRef.current = false;
+      endTripByHand();
       stopNavigation();
       setFollowMe(false);
       followMeRef.current = false;
@@ -1194,7 +1232,7 @@ export default function MapScreen() {
       camera.animateTo({ pitch: 0, heading: 0, zoom: 15, duration: 600 });
       setTimeout(() => { isProgrammaticFlightRef.current = false; }, 650);
     }
-  }, [startNavigation, stopNavigation, camera, prefs.nativeFollow, nativeFollowPref, cancelFlyThrough]);
+  }, [startNavigation, stopNavigation, camera, prefs.nativeFollow, nativeFollowPref, cancelFlyThrough, endTripByHand]);
 
   const handleCompassPress = useCallback(() => {
     // 1. Native Follow Handling
@@ -2076,7 +2114,7 @@ export default function MapScreen() {
         wrongDirection={wrongDirection && isNavigationMode}
         currentSpeedKph={isNavigationMode ? speedKph : undefined}
         activeJourney={activeJourney}
-        onClearJourney={handleClearJourney}
+        onClearJourney={handleCloseJourney}
         nextNextPreview={nextNextPreview}
         rideCue={rideCueNow}
         approachPhase={navState?.approachPhase ?? null}
@@ -2287,7 +2325,7 @@ export default function MapScreen() {
           onPauseToggle={tripPaused ? resumeNavigation : pauseNavigation}
           onPreview={!isNavigationMode ? runFlyThrough : undefined}
           onToggleNav={handleToggleNav}
-          onClose={handleClearJourney}
+          onClose={handleCloseJourney}
           mToNice={mToNice}
           sToMin={sToMin}
           isSaved={isSaved}
