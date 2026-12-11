@@ -366,6 +366,35 @@ export async function saveAccountKwameSettings(patch: { voice?: string | null; a
 
 export interface KwameMemory { id: number; kind: string; content: string; source: string; created_at: string }
 export interface KwameRoutine { from: string | null; to: string; trips: number; when: string | null; via: string | null }
+/** A place Kwame learned from the trips the rider took (api RiderPlace); its label is a guess until confirmed. */
+export interface KwameLearnedPlace {
+  id: number;
+  /** What to call it: the rider's name, else Home or Work, else `near`. */
+  name: string;
+  near: string;
+  label: "home" | "work" | null;
+  custom_name: string | null;
+  lat: number;
+  lng: number;
+  trips: number;
+  confidence: number;
+  confirmed: boolean;
+  last_seen_at: string | null;
+}
+/** A trip the rider repeats between two learned places (api RiderRoutine). */
+export interface KwameHabit {
+  id: number;
+  from: { id: number; name: string };
+  to: { id: number; name: string };
+  days: "weekdays" | "weekends" | null;
+  leave_at: string | null;
+  trips: number;
+  regularity: number;
+  mode: string | null;
+  line: string | null;
+  last_at: string | null;
+  summary: string;
+}
 export interface KwameKnows {
   memories: KwameMemory[];
   profile: {
@@ -373,6 +402,8 @@ export interface KwameKnows {
     work: { id: number; name: string } | null;
     routines: KwameRoutine[];
     lines: string[];
+    places: KwameLearnedPlace[];
+    habits: KwameHabit[];
   };
   sources: KwameSources;
 }
@@ -383,13 +414,24 @@ export async function getKwameKnows(): Promise<KwameKnows> {
   const d = res.data ?? {};
   return {
     memories: d.data ?? [],
-    profile: { home: null, work: null, routines: [], lines: [], ...(d.profile ?? {}) },
+    profile: { home: null, work: null, routines: [], lines: [], places: [], habits: [], ...(d.profile ?? {}) },
     sources: { ...ALL_SOURCES_ON, ...(d.sources ?? {}) },
   };
 }
 
 export async function forgetKwameMemory(id?: number) {
   await api.delete(id == null ? "/user/kwame-memory" : `/user/kwame-memory/${id}`, await auth());
+}
+
+/** The rider corrects a learned place: "that's home", a name of their own. Their word is kept. */
+export async function updateKwamePlace(id: number, patch: { label?: "home" | "work" | null; custom_name?: string | null; confirmed?: boolean }): Promise<KwameLearnedPlace> {
+  const res = await api.patch(`/user/kwame-places/${id}`, patch, await auth());
+  return res.data.data;
+}
+
+/** "Not a place of mine": never learned again, and its habits go. */
+export async function forgetKwamePlace(id: number) {
+  await api.delete(`/user/kwame-places/${id}`, await auth());
 }
 
 /** Where an answer came from, as the chips under it say. */

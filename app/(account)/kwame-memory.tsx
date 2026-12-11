@@ -2,17 +2,22 @@
 //
 // What Kwame knows: what he has picked up from the rider's trips and saved
 // places (home, work, the trips they make again and again, the lines they
-// ride), what they asked him to remember, and a switch for each source he
-// may use. A switch that's off is kept on the account and enforced by the
+// ride), the places he learned from the trips they took, which the rider
+// confirms, renames or says aren't theirs, what they asked him to remember,
+// and a switch for each source he may use. A switch that's off is kept on the account and enforced by the
 // server; the phone also stops sending its position or calendar. "Forget
 // everything" deletes the memories and every chat with Kwame.
 import { ScreenHeader } from "@/components/app/ScreenHeader";
 import { Icon, type IconName } from "@/components/icons/Icon";
+import { ActionSheet, type SheetAction } from "@/components/ui/ActionSheet";
 import {
   forgetKwameMemory,
+  forgetKwamePlace,
   getAccountKwameSettings,
   getKwameKnows,
+  updateKwamePlace,
   type KwameKnows,
+  type KwameLearnedPlace,
   type KwameProactiveKey,
   type KwameSourceKey,
 } from "@/services/kwame";
@@ -30,6 +35,7 @@ import {
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   View,
   useColorScheme,
 } from "react-native";
@@ -53,7 +59,7 @@ function makeC(dark: boolean) {
 type P = ReturnType<typeof makeC>;
 
 const SOURCES: { key: KwameSourceKey; icon: IconName; label: string; desc: string }[] = [
-  { key: "trips",    icon: "time-outline",     label: "Trip history",      desc: "The trips you plan, to know your usual ones and the lines you ride." },
+  { key: "trips",    icon: "time-outline",     label: "Trip history",      desc: "The trips you plan and take, to learn your places, your habits and the lines you ride." },
   { key: "saved",    icon: "bookmark-outline", label: "Saved places",      desc: "Home, work and your lists, so “home” just works." },
   { key: "location", icon: "locate",           label: "Location",          desc: "Where you are when you ask, to plan from here and find what's near." },
   { key: "calendar", icon: "calendar-outline", label: "Calendar",          desc: "Your next day's events, for “get me to my meeting”." },
@@ -112,6 +118,62 @@ function Empty({ text, C }: { text: string; C: P }) {
   return <Text style={[s.empty, { color: C.subText }]}>{text}</Text>;
 }
 
+const LABEL_WORD = { home: "home", work: "work" } as const;
+
+function placeIcon(p: KwameLearnedPlace): IconName {
+  return p.label === "home" ? "home" : p.label === "work" ? "briefcase" : "location";
+}
+
+/** "Near Kilimani · 24 trips · Is this home?" */
+function placeSub(p: KwameLearnedPlace): string {
+  const near = p.name !== p.near ? `Near ${p.near}` : null;
+  const trips = `${p.trips} ${p.trips === 1 ? "trip" : "trips"}`;
+  const state = p.confirmed ? "You confirmed it" : p.label ? `Is this ${LABEL_WORD[p.label]}?` : null;
+  return [near, trips, state].filter(Boolean).join(" · ");
+}
+
+function PlaceRow({ place, C, first, renaming, onRename, onRenameDone, onPress }: {
+  place: KwameLearnedPlace; C: P; first: boolean;
+  renaming: string | null; onRename: (text: string) => void; onRenameDone: () => void; onPress: () => void;
+}) {
+  const guess = !!place.label && !place.confirmed;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={renaming !== null}
+      style={({ pressed }) => [s.row, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.hairline }, pressed ? { backgroundColor: C.field } : null]}
+      accessibilityRole="button"
+      accessibilityLabel={`${place.name}. ${placeSub(place)}`}
+      accessibilityHint="Confirm, rename, or say it isn't yours"
+    >
+      <View style={[s.rowIcon, { backgroundColor: C.soft }]}>
+        <Icon name={placeIcon(place)} size={16} color={ORANGE} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        {renaming !== null ? (
+          <TextInput
+            value={renaming}
+            onChangeText={onRename}
+            onSubmitEditing={onRenameDone}
+            onBlur={onRenameDone}
+            autoFocus
+            maxLength={80}
+            returnKeyType="done"
+            placeholder={place.near}
+            placeholderTextColor={C.subText}
+            style={[s.rowLabel, s.renameInput, { color: C.text, borderBottomColor: ORANGE }]}
+            accessibilityLabel="Name for this place"
+          />
+        ) : (
+          <Text style={[s.rowLabel, { color: C.text }]} numberOfLines={1}>{place.name}</Text>
+        )}
+        <Text style={[s.rowDesc, { color: guess ? ORANGE : C.subText }]} numberOfLines={1}>{placeSub(place)}</Text>
+      </View>
+      {renaming === null ? <Icon name="ellipsis-horizontal" size={16} color={C.subText} /> : null}
+    </Pressable>
+  );
+}
+
 export default function WhatKwameKnowsScreen() {
   const dark = useColorScheme() === "dark";
   const C = makeC(dark);
@@ -125,6 +187,8 @@ export default function WhatKwameKnowsScreen() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [forgetting, setForgetting] = useState(false);
+  const [placeMenu, setPlaceMenu] = useState<KwameLearnedPlace | null>(null);
+  const [renaming, setRenaming] = useState<{ id: number; text: string } | null>(null);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -179,10 +243,68 @@ export default function WhatKwameKnowsScreen() {
     }
   };
 
+  /** The rider's word on a place. Labels move between places, so the list comes back from the server. */
+  const correctPlace = async (place: KwameLearnedPlace, patch: Parameters<typeof updateKwamePlace>[1]) => {
+    try {
+      await updateKwamePlace(place.id, patch);
+      await load();
+    } catch {
+      Alert.alert("Couldn't save that", "Check your connection and try again.");
+    }
+  };
+
+  const notMine = async (place: KwameLearnedPlace) => {
+    if (!knows) return;
+    const prev = knows;
+    setKnows({
+      ...knows,
+      profile: {
+        ...knows.profile,
+        places: knows.profile.places.filter((x) => x.id !== place.id),
+        habits: knows.profile.habits.filter((h) => h.from.id !== place.id && h.to.id !== place.id),
+      },
+    });
+    try {
+      await forgetKwamePlace(place.id);
+    } catch {
+      setKnows(prev);
+      Alert.alert("Couldn't forget that", "Check your connection and try again.");
+    }
+  };
+
+  const finishRename = () => {
+    if (!renaming || !knows) return;
+    const place = knows.profile.places.find((x) => x.id === renaming.id);
+    const text = renaming.text.trim();
+    setRenaming(null);
+    if (place && text !== (place.custom_name ?? "")) correctPlace(place, { custom_name: text || null });
+  };
+
+  const placeActions = (place: KwameLearnedPlace): SheetAction[] => {
+    const out: SheetAction[] = [];
+    if (place.label && !place.confirmed) {
+      out.push({ label: `Yes, it's ${LABEL_WORD[place.label]}`, icon: "checkmark", run: () => correctPlace(place, { confirmed: true }) });
+    }
+    if (place.label !== "home") out.push({ label: "It's home", icon: "home", run: () => correctPlace(place, { label: "home" }) });
+    if (place.label !== "work") out.push({ label: "It's work", icon: "briefcase", run: () => correctPlace(place, { label: "work" }) });
+    if (place.label) {
+      out.push({ label: `Not ${LABEL_WORD[place.label]}, just a place I go`, icon: "location", run: () => correctPlace(place, { label: null, confirmed: true }) });
+    }
+    out.push({ label: place.custom_name ? "Rename" : "Give it a name", icon: "create", run: () => setRenaming({ id: place.id, text: place.custom_name ?? "" }) });
+    out.push({
+      label: "Not a place of mine",
+      hint: "He forgets it and won't learn it again",
+      icon: "trash-outline",
+      destructive: true,
+      run: () => notMine(place),
+    });
+    return out;
+  };
+
   const forgetEverything = () => {
     Alert.alert(
       "Forget everything?",
-      "Kwame forgets what you told him to remember and deletes all your chats with him, with their voice notes and photos. This can't be undone. Your saved places and trips stay.",
+      "Kwame forgets what you told him to remember and the places and habits he learned, and deletes all your chats with him, with their voice notes and photos. This can't be undone. Your saved places and trips stay.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -209,12 +331,28 @@ export default function WhatKwameKnowsScreen() {
   const learned: Learned[] = [];
   if (p?.home) learned.push({ icon: "home", title: `Home: ${p.home.name}`, sub: "Say “home” and he knows", saved: true });
   if (p?.work) learned.push({ icon: "briefcase", title: `Work: ${p.work.name}`, sub: "Say “work” and he knows", saved: true });
-  for (const r of p?.routines ?? []) {
-    learned.push({
-      icon: "navigate",
-      title: `${r.from ? `${r.from} → ` : "To "}${r.to}`,
-      sub: [`${r.trips} times lately`, r.when, r.via ? `via ${r.via}` : null].filter(Boolean).join(" · "),
-    });
+  if (p?.habits.length) {
+    // Habits come from the trips they took, so they beat the trips they planned.
+    for (const h of p.habits) {
+      learned.push({
+        icon: "navigate",
+        title: `${h.from.name} → ${h.to.name}`,
+        sub: [
+          h.days === "weekdays" ? "Weekdays" : h.days === "weekends" ? "Weekends" : null,
+          h.leave_at ? `leaves around ${h.leave_at}` : null,
+          h.line ? `usually ${h.line}` : null,
+          `${h.trips} trips`,
+        ].filter(Boolean).join(" · "),
+      });
+    }
+  } else {
+    for (const r of p?.routines ?? []) {
+      learned.push({
+        icon: "navigate",
+        title: `${r.from ? `${r.from} → ` : "To "}${r.to}`,
+        sub: [`${r.trips} times lately`, r.when, r.via ? `via ${r.via}` : null].filter(Boolean).join(" · "),
+      });
+    }
   }
   if (p?.lines.length) learned.push({ icon: "bus", title: `Often rides ${p.lines.join(", ")}`, sub: null });
 
@@ -261,6 +399,27 @@ export default function WhatKwameKnowsScreen() {
                 />
               )) : <Empty text="Nothing yet. Save home and work, and plan a few trips." C={C} />}
             </Section>
+
+            {sources.trips ? (
+              <Section
+                title="Places he's learned"
+                note="From the trips you take with navigation on. A label in orange is his guess: tap a place to put him right."
+                C={C}
+              >
+                {p?.places.length ? p.places.map((place, i) => (
+                  <PlaceRow
+                    key={place.id}
+                    place={place}
+                    C={C}
+                    first={i === 0}
+                    renaming={renaming?.id === place.id ? renaming.text : null}
+                    onRename={(text) => setRenaming({ id: place.id, text })}
+                    onRenameDone={finishRename}
+                    onPress={() => setPlaceMenu(place)}
+                  />
+                )) : <Empty text="Nothing yet. Take a few trips with navigation on and he learns where you go." C={C} />}
+              </Section>
+            ) : null}
 
             <Section title="What you asked him to remember" C={C}>
               {knows?.memories.length ? knows.memories.map((m, i) => (
@@ -326,6 +485,14 @@ export default function WhatKwameKnowsScreen() {
           </>
         )}
       </ScrollView>
+
+      <ActionSheet
+        visible={!!placeMenu}
+        title={placeMenu?.name}
+        subtitle={placeMenu ? placeSub(placeMenu) : undefined}
+        actions={placeMenu ? placeActions(placeMenu) : []}
+        onClose={() => setPlaceMenu(null)}
+      />
     </View>
   );
 }
@@ -344,6 +511,7 @@ const s = StyleSheet.create({
   rowLabel:     { fontSize: 14.5, fontWeight: "600", lineHeight: 20 },
   rowDesc:      { fontSize: 12.5, lineHeight: 17, marginTop: 1 },
   empty:        { fontSize: 13, lineHeight: 19, paddingHorizontal: 14, paddingVertical: 14 },
+  renameInput:  { paddingVertical: 0, borderBottomWidth: 1.5 },
 
   retry:     { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 40 },
   retryText: { fontSize: 14, fontWeight: "600" },
