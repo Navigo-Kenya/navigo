@@ -204,6 +204,20 @@ export async function showTripAlert(title: string, body: string, urgent = false)
   });
 }
 
+/**
+ * Kwame's word during a trip (a report ahead, a long wait), with the app in
+ * the background. One at a time, replaced by the next; opening it brings the
+ * rider back to the trip, where the dock's bubble asks the question.
+ */
+export async function showKwameNudge(body: string): Promise<void> {
+  await ensureNavAlertsChannel();
+  await Notifications.scheduleNotificationAsync({
+    identifier: "navigo-kwame-nudge",
+    content: { title: "Kwame", body, data: { type: "kwame_nudge" }, sound: "default" },
+    trigger: navAlertTrigger(),
+  });
+}
+
 /** Takes the trip's notification away (the trip ended, or you're back in the app). */
 export async function clearTripAlert(): Promise<void> {
   await Notifications.dismissNotificationAsync(TRIP_ALERT_ID).catch(() => {});

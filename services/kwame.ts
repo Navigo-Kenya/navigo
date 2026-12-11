@@ -342,14 +342,24 @@ export type KwameSourceKey = "trips" | "saved" | "calendar" | "location" | "prog
 export type KwameSources = Record<KwameSourceKey, boolean>;
 export const ALL_SOURCES_ON: KwameSources = { trips: true, saved: true, calendar: true, location: true, progress: true, memories: true };
 
-export async function getAccountKwameSettings(): Promise<{ voice: string | null; autoplay: boolean; sources: KwameSources } | null> {
+/** When Kwame speaks up first (api KwameProactive): during a trip, the morning briefing, a slow commute. */
+export type KwameProactiveKey = "trip" | "briefing" | "commute";
+export type KwameProactive = Record<KwameProactiveKey, boolean>;
+export const ALL_PROACTIVE_ON: KwameProactive = { trip: true, briefing: true, commute: true };
+
+export async function getAccountKwameSettings(): Promise<{ voice: string | null; autoplay: boolean; sources: KwameSources; proactive: KwameProactive } | null> {
   if (!useAuthStore.getState().token) return null;
   const res = await api.get("/auth/settings", await auth());
   const k = res.data?.kwame ?? {};
-  return { voice: k.voice ?? null, autoplay: !!k.autoplay, sources: { ...ALL_SOURCES_ON, ...(k.sources ?? {}) } };
+  return {
+    voice: k.voice ?? null,
+    autoplay: !!k.autoplay,
+    sources: { ...ALL_SOURCES_ON, ...(k.sources ?? {}) },
+    proactive: { ...ALL_PROACTIVE_ON, ...(k.proactive ?? {}) },
+  };
 }
 
-export async function saveAccountKwameSettings(patch: { voice?: string | null; autoplay?: boolean; sources?: Partial<KwameSources> }) {
+export async function saveAccountKwameSettings(patch: { voice?: string | null; autoplay?: boolean; sources?: Partial<KwameSources>; proactive?: Partial<KwameProactive> }) {
   if (!useAuthStore.getState().token) return;
   await api.patch("/auth/settings", { kwame: patch }, await auth());
 }

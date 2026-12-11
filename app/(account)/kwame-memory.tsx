@@ -8,7 +8,14 @@
 // everything" deletes the memories and every chat with Kwame.
 import { ScreenHeader } from "@/components/app/ScreenHeader";
 import { Icon, type IconName } from "@/components/icons/Icon";
-import { forgetKwameMemory, getKwameKnows, type KwameKnows, type KwameSourceKey } from "@/services/kwame";
+import {
+  forgetKwameMemory,
+  getAccountKwameSettings,
+  getKwameKnows,
+  type KwameKnows,
+  type KwameProactiveKey,
+  type KwameSourceKey,
+} from "@/services/kwame";
 import { useAuthStore } from "@/store/authStore";
 import { useKwameSettingsStore } from "@/store/kwameSettingsStore";
 import { useKwameStore } from "@/store/kwameStore";
@@ -52,6 +59,13 @@ const SOURCES: { key: KwameSourceKey; icon: IconName; label: string; desc: strin
   { key: "calendar", icon: "calendar-outline", label: "Calendar",          desc: "Your next day's events, for “get me to my meeting”." },
   { key: "progress", icon: "trophy-outline",   label: "Points and quests", desc: "Your points, league, streak and today's quests." },
   { key: "memories", icon: "sparkles",         label: "Memories",          desc: "What you tell him to remember about how you travel." },
+];
+
+/** When Kwame speaks up first (api KwameProactive); every one also needs notifications on. */
+const PROACTIVE: { key: KwameProactiveKey; icon: IconName; label: string; desc: string }[] = [
+  { key: "trip",     icon: "navigate-outline",     label: "During a trip",    desc: "A jam or a police check reported on the road ahead, or a long wait at the stage." },
+  { key: "briefing", icon: "sunny-outline",        label: "Morning briefing", desc: "Weekday mornings at 06:30: the weather, and your usual trip, ready to plan." },
+  { key: "commute",  icon: "time-outline",         label: "Slow commute",     desc: "When your usual trip is slower than normal, before you usually leave." },
 ];
 
 interface Learned { icon: IconName; title: string; sub: string | null; saved?: boolean }
@@ -105,6 +119,7 @@ export default function WhatKwameKnowsScreen() {
   const router = useRouter();
   const signedIn = !!useAuthStore((st) => st.token);
   const sources = useKwameSettingsStore((st) => st.settings.sources);
+  const proactive = useKwameSettingsStore((st) => st.settings.proactive);
 
   const [knows, setKnows] = useState<KwameKnows | null>(null);
   const [loading, setLoading] = useState(true);
@@ -114,11 +129,13 @@ export default function WhatKwameKnowsScreen() {
   const load = useCallback(async () => {
     setFailed(false);
     try {
-      const k = await getKwameKnows();
+      const [k, account] = await Promise.all([getKwameKnows(), getAccountKwameSettings().catch(() => null)]);
       setKnows(k);
       // The account's switches are the truth (another phone may have changed them).
       await useKwameSettingsStore.getState().load();
-      useKwameSettingsStore.setState((st) => ({ settings: { ...st.settings, sources: k.sources } }));
+      useKwameSettingsStore.setState((st) => ({
+        settings: { ...st.settings, sources: k.sources, ...(account ? { proactive: account.proactive } : {}) },
+      }));
     } catch {
       setFailed(true);
     } finally {
@@ -141,7 +158,16 @@ export default function WhatKwameKnowsScreen() {
     }
   };
 
-  const forgetOne = async (id: number) => {
+  const toggleProactive = async (key: KwameProactiveKey, on: boolean) => {
+    try {
+      await useKwameSettingsStore.getState().setProactive(key, on);
+    } catch {
+      useKwameSettingsStore.setState((st) => ({ settings: { ...st.settings, proactive: { ...st.settings.proactive, [key]: !on } } }));
+      Alert.alert("Couldn't save that", "Check your connection and try again.");
+    }
+  };
+
+    const forgetOne = async (id: number) => {
     if (!knows) return;
     const prev = knows;
     setKnows({ ...knows, memories: knows.memories.filter((m) => m.id !== id) });
@@ -263,6 +289,31 @@ export default function WhatKwameKnowsScreen() {
                     trackColor={{ true: ORANGE, false: undefined }}
                     thumbColor={Platform.OS === "android" ? "#FFFFFF" : undefined}
                     accessibilityLabel={src.label}
+                  />
+                </View>
+              ))}
+            </Section>
+
+            <Section
+              title="When Kwame speaks first"
+              note="He writes to you in a chat called From Kwame, at most three times a day. These also need notifications on."
+              C={C}
+            >
+              {PROACTIVE.map((p, i) => (
+                <View key={p.key} style={[s.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.hairline }]}>
+                  <View style={[s.rowIcon, { backgroundColor: C.field }]}>
+                    <Icon name={p.icon} size={16} color={C.text} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={[s.rowLabel, { color: C.text }]}>{p.label}</Text>
+                    <Text style={[s.rowDesc, { color: C.subText }]}>{p.desc}</Text>
+                  </View>
+                  <Switch
+                    value={proactive[p.key]}
+                    onValueChange={(v) => toggleProactive(p.key, v)}
+                    trackColor={{ true: ORANGE, false: undefined }}
+                    thumbColor={Platform.OS === "android" ? "#FFFFFF" : undefined}
+                    accessibilityLabel={p.label}
                   />
                 </View>
               ))}
