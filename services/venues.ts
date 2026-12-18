@@ -160,6 +160,7 @@ export const VenueService = {
       fetchApi<IndoorVenue>(`/venues/${encodeURIComponent(slug)}`)
     );
     snapshots.set(key, venue);
+    console.info("Venues: ", venue);
     return venue;
   },
 };
