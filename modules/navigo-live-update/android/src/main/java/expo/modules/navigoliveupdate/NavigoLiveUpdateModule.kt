@@ -180,11 +180,23 @@ class NavigoLiveUpdateModule : Module() {
       .setCategory(Notification.CATEGORY_NAVIGATION)
       .setOnlyAlertOnce(true)
       .setOngoing(!arrived)
-      .setRequestPromotedOngoing(!arrived)
+    setRequestPromotedOngoingCompat(b, !arrived)
     if (arrive.isNotEmpty()) b.setSubText(arrive)
     if (short.isNotEmpty()) b.setShortCriticalText(short)
     if (open != null) b.setContentIntent(open)
     nm.notify(NOTIFICATION_ID, b.build())
+  }
+
+  private fun setRequestPromotedOngoingCompat(builder: Notification.Builder, requested: Boolean) {
+    try {
+      val method = Notification.Builder::class.java.getMethod(
+        "setRequestPromotedOngoing",
+        Boolean::class.javaPrimitiveType
+      )
+      method.invoke(builder, requested)
+    } catch (_: ReflectiveOperationException) {
+      builder.extras.putBoolean("android.requestPromotedOngoing", requested)
+    }
   }
 
   private fun smallIcon(ctx: Context): Int {
