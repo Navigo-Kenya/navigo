@@ -71,6 +71,7 @@
     "lucide-react": "^0.544.0",
     "navigo-live-activity": "file:./modules/navigo-live-activity",
     "navigo-widget-data": "file:./modules/navigo-widget-data",
+    "navigo-live-update": "file:./modules/navigo-live-update",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "react-native": "0.81.5",

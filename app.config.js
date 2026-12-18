@@ -60,7 +60,7 @@ module.exports = {
     android: {
       package: "com.navigo.ke",
       playStoreUrl: "https://play.google.com/store/apps/details?id=com.navigo.ke",
-      googleServicesFile: "./google-services.json",
+      googleServicesFile: process.env.GOOGLE_SERVICES_JSON || "./google-services.json",
       intentFilters: [
         {
           "action": "VIEW",
