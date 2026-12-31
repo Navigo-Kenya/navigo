@@ -91,7 +91,7 @@ module.exports = {
           "category": ["BROWSABLE", "DEFAULT"]
         }
       ],
-      versionCode: 1,
+      versionCode: 2,
       // Android Maps Config (Added to fix potential blank map issues)
       config: {
         googleMaps: {
@@ -116,7 +116,6 @@ module.exports = {
         "POST_NOTIFICATIONS",
         "VIBRATE",
         "CAMERA",
-        "READ_MEDIA_IMAGES",
         "READ_EXTERNAL_STORAGE",
         "WRITE_EXTERNAL_STORAGE",
       ],

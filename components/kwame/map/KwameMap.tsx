@@ -26,7 +26,7 @@ const Camera = MbCamera as unknown as React.ComponentType<any>;
 const Source = ShapeSource as unknown as React.ComponentType<any>;
 const Line = LineLayer as unknown as React.ComponentType<any>;
 const Circle = CircleLayer as unknown as React.ComponentType<any>;
-const Symbol = SymbolLayer as unknown as React.ComponentType<any>;
+const MbSymbol = SymbolLayer as unknown as React.ComponentType<any>;
 const UserDot = UserLocation as unknown as React.ComponentType<any>;
 
 const OTHER_CASING = "#7C8799";
@@ -202,7 +202,7 @@ function LiveMap({ scene, dark, selectedPin, onPressPin, onPressOther, onTouchin
             circleStrokeWidth: ["case", ["==", ["get", "selected"], 1], 3, 2],
             circleSortKey: ["get", "selected"],
           }} />
-          <Symbol id="kw-pin-label" style={{
+          <MbSymbol id="kw-pin-label" style={{
             textField: ["get", "label"],
             textSize: ["case", ["==", ["get", "selected"], 1], 13, 11],
             textColor: "#FFFFFF",
